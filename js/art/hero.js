@@ -125,7 +125,7 @@ const eraGeo = (e, name) => cached(`hero${e}${name}`, () => {
   const fn = ERAS[e][name];
   if (!fn) return null;
   const d = fn();
-  return { solid: merge(d.solid), lit: d.lit ? merge(d.lit) : null };
+  return { solid: merge(d.solid, true), lit: d.lit ? merge(d.lit) : null };
 });
 
 export function createHero() {
@@ -159,7 +159,7 @@ export function createHero() {
     for (const k in names) {
       const g = eraGeo(e, names[k]), s = meshes[k];
       s.m.visible = s.o.visible = !!g; s.l.visible = !!(g && g.lit);
-      if (g) { s.m.geometry = s.o.geometry = g.solid; if (g.lit) s.l.geometry = g.lit; }
+      if (g) { s.m.geometry = g.solid; s.o.geometry = g.solid.userData.out || g.solid; if (g.lit) s.l.geometry = g.lit; }
     }
   }
   function setWeapon(id) {

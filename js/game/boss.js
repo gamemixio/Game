@@ -14,7 +14,7 @@ export function spawnBoss(run, mini, d) {
   const h = world.spawnOnce(() => Art.createBoss(def.theme, mini));
   run.boss = {
     mini, cfg, h, d, x: 0, hp: cfg.hp, maxHp: cfg.hp, r: mini ? 1.5 : 2.1,
-    state: 'wait', anim: 'idle', t: 0, st: 0, cd: 1, enraged: false, pulse: 0, attackT: 0,
+    state: 'wait', anim: 'idle', t: 0, budget: 0, st: 0, cd: 1, enraged: false, pulse: 0, attackT: 0,
     name: (mini ? 'Мини-босс' : (h.name || Art.THEMES[def.theme]?.bossName || 'Босс')),
   };
 }
@@ -69,6 +69,9 @@ function attack(run, b) {
 export function hitBoss(run, dmg, x) {
   const b = run.boss;
   if (!b || b.state !== 'fight' || run.over) return;
+  // щит: за секунду нельзя снять больше 1/minFight здоровья
+  if (b.budget <= 0) return;
+  b.budget -= dmg;
   b.hp -= dmg;
   b.h.hit();
   audio.play('hit');
@@ -126,6 +129,8 @@ export function updateBoss(run, dt) {
   }
   if (run.over) { b.anim = 'idle'; clearZones(run); return; }
   b.t += dt;
+  const perSec = b.maxHp / RULES.minFight;
+  b.budget = Math.min(perSec * 0.25, b.budget + perSec * dt);
   const sway = b.mini ? 1.1 : 1.3;
   b.x = Math.sin(b.t * (b.enraged ? 1.1 : 0.7)) * sway;
 
@@ -138,10 +143,10 @@ export function updateBoss(run, dt) {
   }
   // ярость: волны по всей арене, чтобы бой обязательно закончился
   if (b.t > furyAt && (b.pulse -= dt) <= 0) {
-    b.pulse = 1.6;
+    b.pulse = RULES.furyEvery;
     audio.play('slam');
     world.burst(run.x, 0.5, run.d, 0xff4040, 24, 8, 0.3);
-    hurtHero(run, run.maxHp * 0.12, 'fury');
+    hurtHero(run, run.maxHp * RULES.furyDmg, 'fury');
   }
 
   if (b.attackT > 0 && (b.attackT -= dt) <= 0) b.anim = 'idle';

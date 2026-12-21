@@ -1,6 +1,6 @@
 // Сферы, ворота, щит развилки, барьер, зона опасности.
 import * as THREE from 'three';
-import { cached, merge, part, ball, rbox, box, cyl, cone, torus, poly, toon, glow, outlineMat, addMesh, canvasTex, radialTex, shadow, glowSprite } from './util.js';
+import { cached, merge, part, ball, rbox, box, cyl, cone, torus, poly, withDetail, toon, glow, outlineMat, addMesh, canvasTex, radialTex, shadow, glowSprite } from './util.js';
 import { drawIcon } from './icondata.js';
 import { WEAPON_META } from './meta.js';
 
@@ -14,7 +14,7 @@ function heartShape() {
   s.bezierCurveTo(0, 0.2, 0.06, 0.28, 0.16, 0.3); s.bezierCurveTo(0.38, 0.34, 0.45, 0, 0, -0.3);
   return s;
 }
-const ex = (shape, d) => new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2, curveSegments: 10 }).translate(0, 0, -d / 2);
+const ex = (shape, d) => new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 1, curveSegments: 6 }).translate(0, 0, -d / 2);
 function starShape(R, r) { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = HP + i * Math.PI / 5, q = i % 2 ? r : R; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } return s; }
 
 const ORBS = {
@@ -37,7 +37,7 @@ const ORBS = {
 
 export function createOrb(type = 'xp') {
   if (!ORBS[type]) type = 'xp';
-  const geo = cached('orb' + type, () => merge(ORBS[type]()));
+  const geo = cached('orb' + type, () => withDetail(0.75, () => merge(ORBS[type]())));
   const group = new THREE.Group();
   const m = addMesh(group, geo, type === 'xp' ? glow() : toon());
   m.position.y = 0.8;
@@ -144,7 +144,7 @@ export function createForkSign({ weaponId = 'stone', zombies = 0, danger = false
 
 export function createBarrier(length = 20) {
   const g = new THREE.Group();
-  const geo = cached('barrier' + length, () => {
+  const geo = cached('barrier' + length, () => withDetail(0.75, () => {
     const parts = [], n = Math.max(1, Math.round(length / 1.5)), step = length / n;
     for (let i = 0; i < n; i++) {
       const z = -step * (i + 0.5);
@@ -153,7 +153,7 @@ export function createBarrier(length = 20) {
     }
     parts.push(rbox(0.6, 0.1, length, 0.04, '#514a7a', [0, 0.05, -length / 2]), cone(0.45, 0.9, '#ffb02e', [0, 0.5, 0.5], [HP * 0.35, 0, 0], 4));
     return merge(parts);
-  });
+  }));
   addMesh(g, geo);
   return g;
 }

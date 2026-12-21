@@ -9,6 +9,8 @@ import { keys } from './input.js';
 import { maxHpFor, magnetRadius, collectOrb, collectWeapon, applyGate } from './player.js';
 import { shoot, updateShots, addZombie, updateZombies } from './combat.js';
 import { spawnBoss, engageBoss, updateBoss } from './boss.js';
+import { isDanger } from './risk.js';
+import { data } from './save.js';
 
 const { Art } = world;
 let runSeq = 0;
@@ -30,6 +32,27 @@ export function createRun(level) {
   return run;
 }
 
+function makeSign(s, d, danger) {
+  const sign = world.acquire(`sign:${s.weaponId}:${s.zombies}:${danger}`,
+    () => Art.createForkSign({ weaponId: s.weaponId, zombies: s.zombies, danger, width: 4.2 }));
+  sign.group.position.set(s.x, 0, -d);
+  // щит не тонет в тумане: развилку видно заранее
+  sign.group.traverse((o) => { if (o.material?.map) o.material.fog = false; });
+  return sign;
+}
+
+// Красный цвет щита зависит от нынешней силы героя.
+function updateSigns(run) {
+  for (const e of run.scenery) {
+    if (!e.side || e.d < run.d + 6) continue;
+    const danger = isDanger(run, e.side, data.upgrades);
+    if (danger === e.danger) continue;
+    e.danger = danger;
+    world.release(e.h);
+    e.h = makeSign(e.side, e.d, danger);
+  }
+}
+
 function materialize(run) {
   const { items, forks } = run.L;
   const far = run.d + RULES.farHorizon;
@@ -40,12 +63,9 @@ function materialize(run) {
     bo.position.set(0, 0, -f.d);
     run.scenery.push({ h: bar, d: f.d + f.len });
     for (const s of f.sides) {
-      const sign = world.acquire(`sign:${s.weaponId}:${s.zombies}:${s.big}`,
-        () => Art.createForkSign({ weaponId: s.weaponId, zombies: s.zombies, danger: s.big, width: 4.2 }));
-      sign.group.position.set(s.x, 0, -f.d);
-      // щит не тонет в тумане: развилку видно заранее
-      sign.group.traverse((o) => { if (o.material?.map) o.material.fog = false; });
-      run.scenery.push({ h: sign, d: f.d });
+      const entry = { d: f.d, side: s, danger: isDanger(run, s, data.upgrades) };
+      entry.h = makeSign(s, f.d, entry.danger);
+      run.scenery.push(entry);
     }
   }
   const near = run.d + RULES.horizon;
@@ -184,13 +204,14 @@ export function stepRun(run, dt, onEnd) {
       engageBoss(run);
     }
     const f = run.L.forks.findIndex((q) => q.d > run.d);
-    if (f >= 0 && f !== run.forkHint && run.L.forks[f].d - run.d < 19) {
+    if (f >= 0 && f !== run.forkHint && run.L.forks[f].d - run.d < 38) {
       run.forkHint = f;
       audio.play('fork');
-      ui.toast('ВЫБЕРИ ПУТЬ!', 'epic');
+      ui.toast('ВЫБЕРИ ПУТЬ!', 'epic', { seconds: 0.8, top: '19%' });
     }
   }
   materialize(run);
+  updateSigns(run);
   if (!run.over) shoot(run, dt);
   updateShots(run, dt);
   updateZombies(run, dt);
@@ -218,7 +239,7 @@ export function upcoming(run) {
     else if (it.kind === 'zombie') add('zombie', it.x, it.d, { radius: ZOMBIE[it.type].r, kind: it.type });
   }
   for (const f of run.L.forks) {
-    for (const s of f.sides) add('fork', s.x, f.d, { weaponId: s.weaponId, zombies: s.zombies });
+    for (const s of f.sides) add('fork', s.x, f.d, { weaponId: s.weaponId, zombies: s.zombies, danger: isDanger(run, s, data.upgrades) });
   }
   for (const z of run.zones) {
     if (z.h) out.push({ type: 'danger', x: z.x, z: -run.d, radius: z.r, good: false, weaponId: null, zombies: null, t: z.t, warn: z.warn });

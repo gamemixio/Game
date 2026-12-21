@@ -62,12 +62,12 @@ const DEFS = {
   },
 };
 
-const geos = id => cached('wpn' + id, () => { const d = (DEFS[id] || DEFS.stone)(); return { solid: merge(d.solid), lit: d.lit ? merge(d.lit) : null }; });
+const geos = id => cached('wpn' + id, () => { const d = (DEFS[id] || DEFS.stone)(); return { solid: merge(d.solid, true), lit: d.lit ? merge(d.lit) : null }; });
 
 export function createWeapon(id, { outline = true } = {}) {
   const g = new THREE.Group(), d = geos(id);
   const m = addMesh(g, d.solid, toon());
-  if (outline) addMesh(m, d.solid, outlineMat(0.018));
+  if (outline) addMesh(m, d.solid.userData.out || d.solid, outlineMat(0.018));
   if (d.lit) addMesh(g, d.lit, glow());
   g.userData.tip = { stone: 0.35, spear: 1.1, bow: 0.7, crossbow: 0.72, blunderbuss: 0.7, minigun: 0.8, rocket: 0.76, laser: 0.7, plasma: 0.56 }[id] || 0.6;
   return g;

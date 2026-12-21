@@ -243,7 +243,7 @@ function expose() {
         weapon: r?.weapon ?? 'stone', x: r?.x ?? 0, z: r ? -r.d : 0,
         progress: r ? Math.min(1, r.d / r.L.stopD) : 0,
         zombiesAlive: r ? r.zombies.length : 0,
-        boss: r?.boss && r.boss.state !== 'wait' ? { hp: r.boss.hp, maxHp: r.boss.maxHp } : null,
+        boss: r?.boss && r.boss.state !== 'wait' ? { hp: r.boss.hp, maxHp: r.boss.maxHp, time: r.boss.t, mini: r.boss.mini } : null,
         coins: save.data.coins + (r?.coins ?? 0), era: r?.era ?? 0, over: r?.over ?? null,
       };
     },

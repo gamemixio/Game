@@ -35,10 +35,12 @@ function restart(e, classes, cls) {
   void e.offsetWidth;
   e.classList.add(...cls);
 }
-export function toast(msg, kind = 'good') {
+export function toast(msg, kind = 'good', { seconds = 0, top = '' } = {}) {
   const e = $('toast');
   if (!e) return;
   e.textContent = msg;
+  e.style.animationDuration = seconds ? seconds + 's' : '';
+  e.style.top = top;
   e.classList.remove('hidden');
   restart(e, ['show', 'good', 'bad', 'epic'], ['show', kind]);
 }

@@ -129,7 +129,7 @@ const BOSSES = {
   space() { // Космо-Осьминог
     const c = '#a85cf0', d = '#7a37c4', p = '#ff9be8';
     const tent = (a, len) => { const s = [], sa = Math.sin(a), ca = Math.cos(a);
-      for (let i = 0; i < 7; i++) { const r = 0.6 + i * 0.27 * len, y = -0.45 * i + (i > 3 ? (i - 3) ** 2 * 0.13 : 0), rad = 0.38 - i * 0.042; s.push(ball(rad, i % 2 ? c : d, [sa * r, y, ca * r], undefined, undefined, 10)); if (i > 0) s.push(ball(rad * 0.42, p, [sa * r, y - rad * 0.8, ca * r], [1, 0.5, 1], undefined, 8)); }
+      for (let i = 0; i < 7; i++) { const r = 0.6 + i * 0.27 * len, y = -0.45 * i + (i > 3 ? (i - 3) ** 2 * 0.13 : 0), rad = 0.38 - i * 0.042; s.push(ball(rad, i % 2 ? c : d, [sa * r, y, ca * r], undefined, undefined, 8)); if (i > 0) s.push(ball(rad * 0.42, p, [sa * r, y - rad * 0.8, ca * r], [1, 0.5, 1], undefined, 6)); }
       return s; };
     return [
       { name: 'body', at: [0, 0, 0], solid: [ball(0.95, d, [0, 2.3, 0], [1.2, 0.6, 1.1]), torus(1.35, 0.14, '#48e0ff', [0, 2.35, 0], [HP - 0.12, 0, 0], Math.PI * 2, undefined, 32), ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => { const a = i / 8 * Math.PI * 2; return ball(0.14, '#fff27a', [Math.sin(a) * 1.35, 2.35 - Math.cos(a) * 0.16, Math.cos(a) * 1.34]); })] },
@@ -151,7 +151,7 @@ const BOSSES = {
 const recipe = (theme, mini) => cached(`boss${theme}${mini}`, () => (BOSSES[theme] || BOSSES.meadow)().map(j => {
   const solid = j.solid.slice();
   if (!mini && j.crownY !== undefined) solid.push(...crown(j.crownY));
-  return { name: j.name, at: j.at, solid: solid.length ? merge(solid) : null, lit: j.lit ? merge(j.lit) : null };
+  return { name: j.name, at: j.at, solid: solid.length ? merge(solid, true) : null, lit: j.lit ? merge(j.lit) : null };
 }));
 
 export function createBoss(theme, mini = false) {
@@ -164,7 +164,7 @@ export function createBoss(theme, mini = false) {
   const J = {}, flashers = [];
   for (const j of recipe(theme, mini)) {
     const g = new THREE.Group(); g.position.set(...j.at); inner.add(g); J[j.name] = g;
-    if (j.solid) { const m = addMesh(g, j.solid, toon()); addMesh(g, j.solid, outlineMat(0.045)); flashers.push(m); }
+    if (j.solid) { const m = addMesh(g, j.solid, toon()); addMesh(g, j.solid.userData.out || j.solid, outlineMat(0.045)); flashers.push(m); }
     if (j.lit) addMesh(g, j.lit, glow());
   }
   const octo = theme === 'space', scorp = theme === 'desert';

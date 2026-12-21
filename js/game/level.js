@@ -77,7 +77,7 @@ export function buildLevel(n) {
       const fork = { kind: 'fork', d, len: FORK_LEN, sides: [] };
       for (const [spec, side, big] of [[a, bigSide, true], [b, -bigSide, false]]) {
         const [weaponId, count, tank = 0, fast = 0] = spec;
-        fork.sides.push({ x: side * LANE, side, weaponId, zombies: count, big });
+        fork.sides.push({ x: side * LANE, side, weaponId, zombies: count, tank, fast, big });
         crowd(items, count, fast, tank, side * 2.55, 1.6, d + 13, big ? 16 : 8, side);
         items.push({ kind: 'weapon', id: weaponId, x: side * LANE, d: d + 36, lane: side });
         items.push({ kind: 'orb', type: 'coin', x: side * LANE, d: d + 40 });

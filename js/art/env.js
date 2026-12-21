@@ -1,6 +1,6 @@
 // Окружения 6 уровней: небо, туман, свет, дорога, арена, декор (инстансинг), дальний план.
 import * as THREE from 'three';
-import { cached, merge, ball, rbox, box, cyl, cone, cap, torus, poly, rock, toon, glow, addMesh, canvasTex, radialTex } from './util.js';
+import { cached, merge, ball, rbox, box, cyl, cone, cap, torus, poly, rock, part, plane, withDetail, toon, glow, addMesh, canvasTex, radialTex } from './util.js';
 
 const HP = Math.PI / 2;
 let seed = 7;
@@ -12,9 +12,9 @@ const D = {
   tree: () => [cyl(0.22, 0.34, 1.4, '#9a5f34', [0, 0.7, 0], [0, 0, 0], 7), ball(1.15, '#4cc43c', [0, 2.2, 0], undefined, undefined, 10), ball(0.8, '#6fda48', [0.55, 2.75, 0.3], undefined, undefined, 9), ball(0.7, '#3fb338', [-0.7, 2.0, 0.25], undefined, undefined, 9), ball(0.13, '#ff5470', [0.3, 2.3, 1.08], undefined, undefined, 6), ball(0.13, '#ff5470', [-0.6, 2.55, 0.65], undefined, undefined, 6)],
   pine: () => [cyl(0.2, 0.28, 0.8, '#7a4a2c', [0, 0.4, 0], [0, 0, 0], 6), cone(1.25, 1.5, '#2f9a5c', [0, 1.45, 0], [0, 0, 0], 8), cone(1.0, 1.35, '#3aae68', [0, 2.25, 0], [0, 0, 0], 8), cone(0.72, 1.2, '#48c076', [0, 3.0, 0], [0, 0, 0], 8)],
   bush: () => [ball(0.55, '#43b836', [0, 0.35, 0], undefined, undefined, 9), ball(0.4, '#64d044', [0.45, 0.3, 0.1], undefined, undefined, 8), ball(0.35, '#64d044', [-0.42, 0.25, 0.15], undefined, undefined, 8)],
-  flowers: () => [[0, 0, '#ff5c8a'], [0.55, 0.35, '#ffffff'], [-0.45, 0.45, '#ffd23f'], [0.2, -0.55, '#b377ff'], [-0.55, -0.3, '#ffffff']].flatMap(([x, z, c]) => [cyl(0.025, 0.025, 0.3, '#3a9a30', [x, 0.15, z], [0, 0, 0], 4), ball(0.13, c, [x, 0.33, z], [1, 0.55, 1], undefined, 7), ball(0.055, '#ffb400', [x, 0.4, z], undefined, undefined, 5)]),
+  flowers: () => [[0, 0, '#ff5c8a'], [0.55, 0.35, '#ffffff'], [-0.45, 0.45, '#ffd23f'], [0.2, -0.55, '#b377ff'], [-0.55, -0.3, '#ffffff']].flatMap(([x, z, c]) => [box(0.04, 0.3, 0.04, '#3a9a30', [x, 0.15, z]), ball(0.13, c, [x, 0.33, z], [1, 0.55, 1], undefined, 7), part(cached('flc', () => new THREE.OctahedronGeometry(0.065)), '#ffb400', [x, 0.4, z])]),
   mushroom: () => [cyl(0.18, 0.24, 0.6, '#fff0d6', [0, 0.3, 0], [0, 0, 0], 8), ball(0.55, '#ff4f4f', [0, 0.62, 0], [1, 0.65, 1], undefined, 12), ball(0.11, '#ffffff', [0.25, 0.92, 0.15], [1, 0.5, 1], undefined, 6), ball(0.09, '#ffffff', [-0.28, 0.88, -0.1], [1, 0.5, 1], undefined, 6), ball(0.08, '#ffffff', [-0.05, 0.92, 0.3], [1, 0.5, 1], undefined, 6)],
-  fence: () => [...[-1.2, 0, 1.2].map(z => rbox(0.18, 0.85, 0.18, 0.05, '#fff1d0', [0, 0.42, z])), box(0.08, 0.13, 3.0, '#f2d9a8', [0, 0.62, 0]), box(0.08, 0.13, 3.0, '#f2d9a8', [0, 0.3, 0])],
+  fence: () => [...[-1.2, 0, 1.2].map(z => box(0.18, 0.85, 0.18, '#fff1d0', [0, 0.42, z])), box(0.08, 0.13, 3.0, '#f2d9a8', [0, 0.62, 0]), box(0.08, 0.13, 3.0, '#f2d9a8', [0, 0.3, 0])],
   cactus: () => [cap(0.36, 1.8, '#35a857', [0, 1.25, 0]), cap(0.22, 0.45, '#35a857', [0.62, 1.35, 0], [0, 0, HP]), cap(0.22, 0.6, '#35a857', [0.85, 1.75, 0]), cap(0.2, 0.35, '#3dbb62', [-0.55, 1.0, 0], [0, 0, HP]), cap(0.2, 0.45, '#3dbb62', [-0.75, 1.35, 0]), ball(0.16, '#ff5c9a', [0, 2.55, 0], undefined, undefined, 7)],
   rocks: () => [rock(0.7, '#c98a4b', [0, 0.35, 0], [1.2, 0.8, 1]), rock(0.45, '#b4733a', [0.75, 0.2, 0.3]), rock(0.3, '#dca062', [-0.7, 0.15, 0.4])],
   skullrock: () => [cyl(0.55, 0.8, 1.6, '#d98a45', [0, 0.8, 0], [0, 0, 0], 7), cyl(0.75, 0.6, 0.5, '#e8a35c', [0, 1.8, 0], [0, 0.4, 0], 7), cyl(0.5, 0.65, 0.45, '#c97532', [0.05, 2.25, 0], [0, 1, 0], 7)],
@@ -26,7 +26,7 @@ const D = {
     const p = [rbox(3, 6, 3, 0.12, c, [0, 3, 0]), box(3.2, 0.25, 3.2, c2, [0, 6.05, 0]), box(1.0, 0.6, 1.0, c2, [0.5, 6.4, 0.3])];
     for (let y = 0; y < 5; y++) for (let i = 0; i < 3; i++) {
       const col = (y * 3 + i) % 4 === 1 ? '#ffe27a' : '#cdeeff', x = -0.85 + i * 0.85, yy = 1.1 + y;
-      p.push(box(0.5, 0.6, 0.06, col, [x, yy, 1.5]), box(0.06, 0.6, 0.5, col, [-1.5, yy, x]), box(0.06, 0.6, 0.5, col, [1.5, yy, x]));
+      p.push(plane(0.5, 0.6, col, [x, yy, 1.52]), plane(0.5, 0.6, col, [-1.52, yy, x], [0, -HP, 0]), plane(0.5, 0.6, col, [1.52, yy, x], [0, HP, 0]));
     }
     return p;
   },
@@ -42,7 +42,7 @@ const D = {
   planet: () => [ball(2.2, '#ff8a5c', [0, 0, 0], undefined, undefined, 18), torus(3.3, 0.22, '#ffd27a', [0, 0, 0], [HP - 0.35, 0.2, 0], Math.PI * 2, undefined, 32), ball(0.5, '#e8663f', [1.2, 1.1, 1.3], [1, 1, 0.5], undefined, 9)],
   pylon: () => [cyl(0.2, 0.32, 1.6, '#4a4a86', [0, 0.8, 0], [0, 0, 0], 8), torus(0.36, 0.07, '#48e0ff', [0, 1.4, 0], [HP, 0, 0]), ball(0.26, '#ff6be0', [0, 1.85, 0], undefined, undefined, 10)],
 };
-const dgeo = (key, fn) => cached('decor' + key, () => merge((fn || D[key])()));
+const dgeo = (key, fn) => cached('decor' + key, () => withDetail(0.55, () => merge((fn || D[key])())));
 
 // ---------- темы ----------
 // decor: [ключ, шаг по z, x от, x до, масштаб от, до, y, unlit]
@@ -159,7 +159,7 @@ export function buildEnvironment(theme, length = 400) {
   // декор: чанки по 60 м, чтобы работало отсечение по камере
   seed = 1234 + theme.length * 77;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
-  const CH = 60;
+  const CH = 30, chunks = [];
   const lists = new Map();
   const put = (key, unlit, x, y, z, ry, sc) => {
     const k = `${key}|${unlit ? 1 : 0}|${Math.floor((zA - z) / CH)}`;
@@ -193,12 +193,14 @@ export function buildEnvironment(theme, length = 400) {
     list.forEach((mm, i) => im.setMatrixAt(i, mm));
     im.computeBoundingSphere();
     group.add(im);
+    const i = +k.split('|')[2];
+    chunks.push({ im, z1: zA - i * CH + 3, z0: zA - (i + 1) * CH - 3 });
   }
 
   // дальний план — едет вместе с игроком
   const far = new THREE.Group(); group.add(far);
   const fogC = new THREE.Color(c.fog);
-  const farGeo = cached('far' + theme, () => {
+  const farGeo = cached('far' + theme, () => withDetail(0.7, () => {
     seed = 4321;
     const parts = [], col = i => '#' + new THREE.Color(c.far.colors[i % 2]).lerp(fogC, i % 2 ? 0.35 : 0.12).getHexString();
     for (let i = 0; i < 14; i++) {
@@ -218,11 +220,11 @@ export function buildEnvironment(theme, length = 400) {
     }
     if (c.far.shape === 'planets') parts.push(ball(7, '#ff7ac8', [-16, 9, -80], undefined, undefined, 24), torus(10.5, 0.55, '#ffd27a', [-16, 9, -80], [HP - 0.4, 0.3, 0], Math.PI * 2, undefined, 40), ball(3, '#5ad8ff', [17, 16, -82], undefined, undefined, 18));
     return merge(parts);
-  });
+  }));
   const farMesh = addMesh(far, farGeo, cached('farMat', () => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })));
   farMesh.frustumCulled = false;
   if (c.clouds) {
-    const cg = cached('clouds' + theme, () => merge([[-22, 17], [14, 21], [-2, 26], [30, 14], [-36, 12]].flatMap(([x, y], i) => [ball(2.4, c.clouds, [x, y, -78 + i], [1.3, 0.7, 0.4], undefined, 12), ball(1.8, c.clouds, [x + 2.8, y - 0.4, -78 + i], [1.2, 0.7, 0.4], undefined, 10), ball(1.6, c.clouds, [x - 2.8, y - 0.5, -78 + i], [1.2, 0.65, 0.4], undefined, 10)])));
+    const cg = cached('clouds' + theme, () => withDetail(0.7, () => merge([[-22, 17], [14, 21], [-2, 26], [30, 14], [-36, 12]].flatMap(([x, y], i) => [ball(2.4, c.clouds, [x, y, -78 + i], [1.3, 0.7, 0.4], undefined, 12), ball(1.8, c.clouds, [x + 2.8, y - 0.4, -78 + i], [1.2, 0.7, 0.4], undefined, 10), ball(1.6, c.clouds, [x - 2.8, y - 0.5, -78 + i], [1.2, 0.65, 0.4], undefined, 10)]))));
     addMesh(far, cg, cached('farMat', () => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })));
   }
 
@@ -248,6 +250,8 @@ export function buildEnvironment(theme, length = 400) {
   function update(dt, playerZ = 0) {
     t += dt;
     far.position.z = Math.max(playerZ, -length - 8);
+    // куски декора позади камеры и за туманом не рисуем
+    for (let i = 0; i < chunks.length; i++) { const c = chunks[i]; c.im.visible = c.z0 < playerZ + 22 && c.z1 > playerZ - 84; }
     if (c.lavaGround && groundTex) { groundTex.offset.x = Math.sin(t * 0.25) * 0.08; groundTex.offset.y = (t * 0.02) % 1; }
     if (pts) {
       pts.position.z = playerZ;

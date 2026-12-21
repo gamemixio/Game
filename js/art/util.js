@@ -20,20 +20,59 @@ export function part(geo, color, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1]) {
   return g;
 }
 
-export const ball = (r, color, p, s, rot, seg = 14) => part(cached(`s${r},${seg}`, () => new THREE.SphereGeometry(r, seg, Math.max(6, seg * 0.7 | 0))), color, p, rot, s);
-export const rbox = (w, h, d, rad, color, p, rot, s) => part(cached(`rb${w},${h},${d},${rad}`, () => new RoundedBoxGeometry(w, h, d, 2, Math.min(rad, w / 2.01, h / 2.01, d / 2.01))), color, p, rot, s);
+// Уровень детализации: D=1 — крупные объекты вблизи; D<1 — мелочь и декор вдали (меньше треугольников).
+let D = 1;
+export function withDetail(d, fn) { const prev = D; D = d; try { return fn(); } finally { D = prev; } }
+const byR = (r, a, b, c, d, e) => (r < 0.07 ? a : r < 0.15 ? b : r < 0.35 ? c : r < 0.7 ? d : e);
+const lod = (n, min = 4) => Math.max(min, Math.round(n * D));
+
+export function ball(r, color, p, s, rot, seg = 14) {
+  if (D <= 0.6) { // декор: икосаэдр 20 или 80 треугольников, нормали сглажены
+    const det = r < 0.15 ? 0 : 1;
+    return part(cached(`ib${r},${det}`, () => new THREE.IcosahedronGeometry(r, det)), color, p, rot, s);
+  }
+  const w = r >= 0.38 && seg >= 20 ? lod(18) : lod(Math.min(seg, byR(r, 6, 8, 11, 13, 16)), 5);
+  const h = Math.max(4, Math.round(w * 0.68));
+  return part(cached(`s${r},${w},${h}`, () => new THREE.SphereGeometry(r, w, h)), color, p, rot, s);
+}
+export function rbox(w, h, d, rad, color, p, rot, s) {
+  if (Math.max(w, h, d) * D < 0.15) return box(w, h, d, color, p, rot, s);
+  return part(cached(`rb${w},${h},${d},${rad}`, () => new RoundedBoxGeometry(w, h, d, 1, Math.min(rad, w / 2.01, h / 2.01, d / 2.01))), color, p, rot, s);
+}
 export const box = (w, h, d, color, p, rot, s) => part(cached(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d)), color, p, rot, s);
-export const cyl = (rt, rb, h, color, p, rot, seg = 12, s) => part(cached(`c${rt},${rb},${h},${seg}`, () => new THREE.CylinderGeometry(rt, rb, h, seg)), color, p, rot, s);
-export const cone = (r, h, color, p, rot, seg = 10, s) => part(cached(`k${r},${h},${seg}`, () => new THREE.ConeGeometry(r, h, seg)), color, p, rot, s);
-export const cap = (r, len, color, p, rot, s, seg = 10) => part(cached(`cp${r},${len},${seg}`, () => new THREE.CapsuleGeometry(r, len, 4, seg)), color, p, rot, s);
-export const torus = (R, t, color, p, rot, arc = Math.PI * 2, s, seg = 20) => part(cached(`t${R},${t},${arc},${seg}`, () => new THREE.TorusGeometry(R, t, 8, seg, arc)), color, p, rot, s);
+export const plane = (w, h, color, p, rot) => part(cached(`pl${w},${h}`, () => new THREE.PlaneGeometry(w, h)), color, p, rot);
+const radial = (r, seg, min) => lod(Math.min(seg, byR(r, 6, 8, 10, 14, 18)), min);
+export function cyl(rt, rb, h, color, p, rot, seg = 12, s) {
+  const n = radial(Math.max(rt, rb), seg, seg < 5 ? seg : 5);
+  return part(cached(`c${rt},${rb},${h},${n}`, () => new THREE.CylinderGeometry(rt, rb, h, n)), color, p, rot, s);
+}
+export function cone(r, h, color, p, rot, seg = 10, s) {
+  const n = radial(r, seg, seg < 5 ? seg : 5);
+  return part(cached(`k${r},${h},${n}`, () => new THREE.ConeGeometry(r, h, n)), color, p, rot, s);
+}
+export function cap(r, len, color, p, rot, s, seg = 10) {
+  const n = lod(Math.min(seg, byR(r, 6, 8, 10, 10, 12)), 5);
+  return part(cached(`cp${r},${len},${n}`, () => new THREE.CapsuleGeometry(r, len, 2, n)), color, p, rot, s);
+}
+export function torus(R, t, color, p, rot, arc = Math.PI * 2, s, seg = 20) {
+  const rs = t < 0.03 || D < 0.8 ? 4 : t < 0.1 ? 5 : 6;
+  const ts = Math.max(5, Math.ceil(lod(Math.min(seg, R < 0.15 ? 10 : R < 0.5 ? 16 : 26), 8) * arc / (Math.PI * 2)));
+  return part(cached(`t${R},${t},${arc},${rs},${ts}`, () => new THREE.TorusGeometry(R, t, rs, ts, arc)), color, p, rot, s);
+}
 export const poly = (r, color, p, s, rot, detail = 0) => part(cached(`i${r},${detail}`, () => new THREE.IcosahedronGeometry(r, detail)), color, p, rot, s);
 export const rock = (r, color, p, s, rot) => part(cached(`d${r}`, () => new THREE.DodecahedronGeometry(r, 0)), color, p, rot, s);
 
-export function merge(parts) {
+// outline=true: дополнительно строит geometry.userData.out без мелких деталей — для контура
+export function merge(parts, outline = false) {
+  let out = null;
+  if (outline) {
+    const big = parts.filter(p => { p.computeBoundingSphere(); return p.boundingSphere.radius > 0.09; });
+    if (big.length && big.length < parts.length) out = mergeGeometries(big, false);
+  }
   const g = mergeGeometries(parts, false);
   parts.forEach(p => p.dispose());
   g.computeBoundingSphere();
+  if (out) g.userData.out = out;
   return g;
 }
 
@@ -56,7 +95,7 @@ export function outlineMat(t = 0.025) {
 export const addMesh = (parent, geo, mat = toon()) => { const m = new THREE.Mesh(geo, mat); parent.add(m); return m; };
 export function outlined(parent, geo, t = 0.025) {
   const m = addMesh(parent, geo);
-  addMesh(m, geo, outlineMat(t)).userData.outline = true;
+  addMesh(m, geo.userData.out || geo, outlineMat(t)).userData.outline = true;
   return m;
 }
 

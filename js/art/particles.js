@@ -9,7 +9,7 @@ export function createParticles(scene, max = 420) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
   for (let i = 0; i < max; i++) { mesh.setMatrixAt(i, zero); mesh.setColorAt(i, col.set('#fff')); }
-  mesh.count = max;
+  mesh.count = 0;
   mesh.visible = false;
   scene.add(mesh);
   let next = 0, alive = 0;
@@ -26,6 +26,7 @@ export function createParticles(scene, max = 420) {
     p.s = size * (0.6 + Math.random() * 0.8); p.g = g; p.flat = flat; p.drag = drag;
     p.rx = Math.random() * 6; p.ry = Math.random() * 6;
     mesh.setColorAt(i, col.set(color));
+    if (i >= mesh.count) mesh.count = i + 1; // рисуем только занятую часть пула
     mesh.instanceColor.needsUpdate = true;
     mesh.visible = true;
   }
@@ -55,7 +56,7 @@ export function createParticles(scene, max = 420) {
         mesh.setMatrixAt(i, m);
       }
       mesh.instanceMatrix.needsUpdate = true;
-      if (!alive) mesh.visible = false;
+      if (!alive) { mesh.visible = false; mesh.count = 0; next = 0; }
     },
   };
 }
