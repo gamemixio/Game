@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LEVEL UPPER — галерея моделей</title>
+<link rel="stylesheet" href="./css/style.css">
+<style>
+  html, body { overflow: auto; position: static; height: auto; }
+  body { margin: 0; background: #2b2350; color: #fff; font-family: var(--font); user-select: auto; touch-action: auto; }
+  h2 { margin: 16px 12px 6px; font-size: 18px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px; }
+  figure { margin: 0; text-align: center; font-size: 12px; }
+  figure canvas, figure img { display: block; border-radius: 14px; background: linear-gradient(#8fd4ff, #e6f8ff); }
+  figure img { padding: 8px; box-sizing: border-box; }
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body>
+<div id="out"></div>
+<script type="module">
+import * as THREE from 'three';
+import * as A from './js/art/index.js';
+
+const out = document.getElementById('out');
+const only = new URLSearchParams(location.search).get('only');
+const gl = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+gl.setPixelRatio(1);
+let row;
+const section = (id, title) => {
+  if (only && only !== id) return false;
+  const h = document.createElement('h2'); h.textContent = title; out.append(h);
+  row = document.createElement('div'); row.className = 'row'; out.append(row); return true;
+};
+const fig = (el, name) => { const f = document.createElement('figure'); f.append(el, name); row.append(f); };
+const scene = () => {
+  const s = new THREE.Scene();
+  const sun = new THREE.DirectionalLight('#fff1cf', 1.7); sun.position.set(4, 10, 7);
+  s.add(new THREE.HemisphereLight('#ffffff', '#9a8fd0', 1.7), sun); return s;
+};
+function shot(obj, name, { w = 180, h = 200, pos = [2, 1.8, 3.6], look = [0, 0.9, 0], fov = 32, s = scene(), bg, fog } = {}) {
+  const cam = new THREE.PerspectiveCamera(fov, w / h, 0.1, 400);
+  cam.position.set(...pos); cam.lookAt(...look);
+  if (obj) s.add(obj);
+  s.background = bg || null; s.fog = fog || null;
+  gl.setSize(w, h); gl.render(s, cam);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(gl.domElement, 0, 0);
+  fig(c, `${name} (${gl.info.render.calls} dc)`);
+}
+await document.fonts.load("900 40px 'Nunito'", 'Aa1'); await document.fonts.load("900 40px 'Nunito'", 'Яя');
+
+if (section('hero', 'Герой: 4 эпохи (спереди, сзади, бег)')) {
+  const names = ['Каменный век', 'Рыцарь', 'Современный', 'Кибер'], w = ['stone', 'spear', 'minigun', 'plasma'];
+  for (const [label, pos, st] of [['спереди', [1.4, 1.7, 4.4], { run: 0 }], ['сзади', [1.2, 2.6, -4.2], { run: 1 }], ['бег сбоку', [-4.4, 1.6, 1], { run: 1 }]])
+    for (let e = 0; e < 4; e++) {
+      const h = A.createHero(); h.setEra(e); h.setWeapon(w[e]); for (let i = 0; i < 40; i++) h.update(0.03, st);
+      shot(h.group, `${names[e]}, ${label}`, { pos, look: [0, 0.95, 0] });
+    }
+  for (const [label, st] of [['танец', { dance: true }], ['падение', { dead: true }]]) {
+    const h = A.createHero(); h.setEra(1); for (let i = 0; i < 34; i++) h.update(0.033, st);
+    shot(h.group, label, { pos: [1.4, 1.9, 4.8] });
+  }
+}
+if (section('zombie', 'Зомби')) for (const k of ['normal', 'normal', 'normal', 'fast', 'tank', 'tank']) {
+  const z = A.createZombie(k); z.update(0.2, { walk: 1 }); shot(z.group, k, { pos: [1.3, 1.8, 3.8], look: [0, 0.85, 0] });
+}
+if (section('boss', 'Боссы (покой / замах / мини)')) {
+  for (const t of Object.keys(A.THEMES)) {
+    for (const [mini, state] of [[false, 'idle'], [false, 'windup'], [true, 'walk']]) {
+      const b = A.createBoss(t, mini); for (let i = 0; i < 20; i++) b.update(0.03, { state });
+      shot(b.group, `${b.name}${mini ? ' мини' : ''} ${state}`, { w: 260, h: 270, pos: [5, 5, 12.5], look: [0, 2.5, 0] });
+    }
+  }
+}
+if (section('weapons', 'Оружие: модель / подбор / снаряд / иконка')) {
+  for (const id of A.WEAPON_IDS) {
+    shot(A.createWeapon(id), id, { w: 140, h: 120, pos: [2.2, 0.8, 0.6], look: [0, 0, 0.15] });
+    const p = A.createWeaponPickup(id); p.update(0.1); shot(p.group, 'pickup', { w: 140, h: 160, pos: [0, 2.6, 4.2], look: [0, 0.9, 0] });
+    shot(A.createProjectile(id), 'снаряд', { w: 100, h: 100, pos: [1.8, 0.9, 1], look: [0, 0, 0] });
+    const img = new Image(); img.src = A.WEAPON_META[id].icon; img.width = img.height = 100; fig(img, A.WEAPON_META[id].name);
+  }
+}
+if (section('items', 'Предметы, ворота, щиты')) {
+  for (const t of ['xp', 'bad', 'coin', 'heart']) { const o = A.createOrb(t); o.update(0.1); shot(o.group, t, { w: 120, h: 130, pos: [0, 1.4, 2.4], look: [0, 0.8, 0] }); }
+  for (const [good, label, icon] of [[true, '+25 ОПЫТ', 'xp'], [true, '+30', 'health'], [false, '-20%', 'damage'], [false, '-ТЕМП', 'rate']]) {
+    const g = A.createGate({ good, label, icon, width: 4.2 }); shot(g.group, 'ворота', { w: 220, h: 190, pos: [0, 2.6, 7.5], look: [0, 1.5, 0] });
+  }
+  for (const d of [true, false]) shot(A.createForkSign({ weaponId: d ? 'rocket' : 'bow', zombies: d ? 18 : 5, danger: d, width: 4.4 }).group, 'щит', { w: 260, h: 260, pos: [0, 4.5, 9], look: [0, 2.6, 0] });
+  shot(A.createBarrier(9), 'барьер', { w: 200, h: 180, pos: [3, 4, 5], look: [0, 0, -3] });
+  const dz = A.createDangerZone(2); dz.set(0.6); shot(dz.group, 'зона', { w: 180, h: 160, pos: [0, 5, 4], look: [0, 0, 0] });
+  const s = scene(), P = A.createParticles(s); P.confetti({ x: 0, y: 1, z: 0 }, 60); P.burst({ x: 0, y: 1, z: 0 }, {}); for (let i = 0; i < 8; i++) P.update(0.03);
+  shot(null, 'частицы', { s, w: 180, h: 160, pos: [0, 2, 7], look: [0, 1, 0] });
+}
+if (section('env', 'Окружения: забег и арена')) {
+  for (const t of Object.keys(A.THEMES)) for (const arena of [false, true]) {
+    const env = A.buildEnvironment(t, 200), s = new THREE.Scene(); s.add(env.group, ...env.lights);
+    const z = arena ? -200 - 8 : -20; env.update(0.5, z);
+    const hero = A.createHero(); hero.group.position.z = z; hero.group.rotation.y = Math.PI; for (let i = 0; i < 9; i++) hero.update(0.03, { run: 1 }); s.add(hero.group);
+    if (arena) { const b = A.createBoss(t); b.group.position.z = z - 12; s.add(b.group); const d = A.createDangerZone(2); d.group.position.set(2, 0, z - 4); d.set(0.6); s.add(d.group); }
+    else {
+      for (const [x, dz, k] of [[-2.5, -14, 'normal'], [-1, -16, 'fast'], [-2, -18, 'tank'], [-3.5, -16, 'normal']]) { const zz = A.createZombie(k); zz.group.position.set(x, 0, z + dz); s.add(zz.group); }
+      const gate = A.createGate({ good: true, label: '+25', icon: 'xp', width: 4.3 }); gate.group.position.set(2.25, 0, z - 11); s.add(gate.group);
+      const f = A.createForkSign({ weaponId: 'minigun', zombies: 12, danger: true }); f.group.position.set(-2.25, 0, z - 24); s.add(f.group);
+      for (let i = 0; i < 3; i++) { const o = A.createOrb(i === 2 ? 'coin' : 'xp'); o.group.position.set(1.5, 0, z - 3 - i * 2); s.add(o.group); }
+    }
+    shot(null, `${A.THEMES[t].name}${arena ? ' — арена' : ''}`, { s, w: 300, h: 560, fov: 60, pos: [0, 6.2, z + 8], look: [0, 0.8, z - 7], bg: env.sky, fog: env.fog });
+  }
+}
+window.__previewDone = true;
+</script>
+</body>
+</html>

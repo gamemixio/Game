@@ -1,0 +1,36 @@
+// Сохранение в localStorage, устойчивое к битым данным.
+import { SHOP, LEVELS } from './config.js';
+
+const KEY = 'levelupper.save.v1';
+
+function fresh() {
+  return { coins: 0, unlocked: 1, stars: LEVELS.map(() => 0),
+    upgrades: { damage: 0, health: 0, rate: 0, magnet: 0 }, music: true, sound: true };
+}
+const int = (v, a, b, d) => (Number.isFinite(v) ? Math.min(b, Math.max(a, Math.floor(v))) : d);
+
+function sanitize(raw) {
+  const d = fresh();
+  if (!raw || typeof raw !== 'object') return d;
+  d.coins = int(raw.coins, 0, 1e9, 0);
+  d.unlocked = int(raw.unlocked, 1, LEVELS.length, 1);
+  if (Array.isArray(raw.stars)) d.stars = d.stars.map((_, i) => int(raw.stars[i], 0, 3, 0));
+  const u = raw.upgrades && typeof raw.upgrades === 'object' ? raw.upgrades : {};
+  for (const k in d.upgrades) d.upgrades[k] = int(u[k], 0, SHOP[k].max, 0);
+  d.music = raw.music !== false;
+  d.sound = raw.sound !== false;
+  return d;
+}
+
+export let data = fresh();
+
+export function load() {
+  try { data = sanitize(JSON.parse(localStorage.getItem(KEY))); }
+  catch { data = fresh(); }
+  return data;
+}
+export function persist() {
+  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* приватный режим */ }
+}
+export function reset() { data = fresh(); persist(); return data; }
+export const copy = () => JSON.parse(JSON.stringify(data));

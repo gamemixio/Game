@@ -1,0 +1,120 @@
+// Сервис-воркер: сначала сеть (чтобы доходили обновления), запас из кэша для игры без интернета.
+const CACHE = 'levelupper-v1';
+const FILES = [
+  './',
+  './assets/app-icon-192.png',
+  './assets/app-icon-512.png',
+  './assets/app-icon-maskable-512.png',
+  './assets/app-icon.svg',
+  './assets/fonts/nunito-cyrillic-800-normal.woff2',
+  './assets/fonts/nunito-cyrillic-900-normal.woff2',
+  './assets/fonts/nunito-latin-800-normal.woff2',
+  './assets/fonts/nunito-latin-900-normal.woff2',
+  './assets/icons/back.svg',
+  './assets/icons/coin.svg',
+  './assets/icons/crown.svg',
+  './assets/icons/damage.svg',
+  './assets/icons/hand.svg',
+  './assets/icons/health.svg',
+  './assets/icons/home.svg',
+  './assets/icons/levels.svg',
+  './assets/icons/lock.svg',
+  './assets/icons/magnet.svg',
+  './assets/icons/music.svg',
+  './assets/icons/next.svg',
+  './assets/icons/pause.svg',
+  './assets/icons/play.svg',
+  './assets/icons/rate.svg',
+  './assets/icons/retry.svg',
+  './assets/icons/shop.svg',
+  './assets/icons/skull.svg',
+  './assets/icons/sound.svg',
+  './assets/icons/star-off.svg',
+  './assets/icons/star.svg',
+  './assets/icons/weapon-blunderbuss.svg',
+  './assets/icons/weapon-bow.svg',
+  './assets/icons/weapon-crossbow.svg',
+  './assets/icons/weapon-laser.svg',
+  './assets/icons/weapon-minigun.svg',
+  './assets/icons/weapon-plasma.svg',
+  './assets/icons/weapon-rocket.svg',
+  './assets/icons/weapon-spear.svg',
+  './assets/icons/weapon-stone.svg',
+  './assets/icons/xp.svg',
+  './assets/icons/zombie.svg',
+  './css/style.css',
+  './index.html',
+  './js/art/boss.js',
+  './js/art/env.js',
+  './js/art/hero.js',
+  './js/art/icondata.js',
+  './js/art/index.js',
+  './js/art/items.js',
+  './js/art/meta.js',
+  './js/art/particles.js',
+  './js/art/util.js',
+  './js/art/weapons.js',
+  './js/art/zombie.js',
+  './js/game/audio.js',
+  './js/game/boss.js',
+  './js/game/combat.js',
+  './js/game/config.js',
+  './js/game/game.js',
+  './js/game/input.js',
+  './js/game/level.js',
+  './js/game/main.js',
+  './js/game/player.js',
+  './js/game/rng.js',
+  './js/game/save.js',
+  './js/game/ui.js',
+  './js/game/world.js',
+  './manifest.webmanifest',
+  './vendor/addons/geometries/RoundedBoxGeometry.js',
+  './vendor/addons/utils/BufferGeometryUtils.js',
+  './vendor/three.module.min.js',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    // по одному: отсутствующий файл не ломает установку
+    await Promise.all(FILES.map((url) =>
+      fetch(url, { cache: 'reload' })
+        .then((res) => (res.ok ? cache.put(url, res) : null))
+        .catch(() => null)));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) {
+      if (key.startsWith('levelupper-') && key !== CACHE) await caches.delete(key);
+    }
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    try {
+      // no-cache: проверять свежесть у сервера, а не брать из HTTP-кэша
+      const res = await fetch(req.url, { cache: 'no-cache', signal: ctrl.signal });
+      if (res.ok) cache.put(req, res.clone()).catch(() => {});
+      else if (res.status >= 500) return (await cache.match(req, { ignoreSearch: true })) || res;
+      return res;
+    } catch (err) {
+      const hit = await cache.match(req, { ignoreSearch: true })
+        || (req.mode === 'navigate' ? await cache.match('./index.html') : null);
+      if (hit) return hit;
+      return fetch(req);
+    } finally {
+      clearTimeout(timer);
+    }
+  })());
+});

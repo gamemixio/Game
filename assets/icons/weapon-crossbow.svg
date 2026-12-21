@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(64 64) rotate(-35) scale(0.86) translate(-64 -64)">
+  <path d="M70 12C104 36 104 92 70 116" fill="none" stroke="#241c3d" stroke-width="24" paint-order="stroke"/>
+  <path d="M70 12C104 36 104 92 70 116" fill="none" stroke="#2fc7b0" stroke-width="13" paint-order="stroke"/>
+  <path d="M70 12L46 64L70 116" fill="none" stroke="#241c3d" stroke-width="9" paint-order="stroke"/>
+  <path d="M70 12L46 64L70 116" fill="none" stroke="#ffffff" stroke-width="4" paint-order="stroke"/>
+  <path d="M6 52H92a8 8 0 0 1 8 8v8a8 8 0 0 1-8 8H44L30 96H8L18 70H6z" fill="#b86a2c" stroke="#241c3d" stroke-width="12" paint-order="stroke"/>
+  <path d="M19 56h66a3 3 0 0 1 3 3v1a3 3 0 0 1 -3 3h-66a3 3 0 0 1 -3 -3v-1a3 3 0 0 1 3 -3z" fill="rgba(255,255,255,.55)"/>
+  <path d="M46 62H112" fill="none" stroke="#241c3d" stroke-width="16" paint-order="stroke"/>
+  <path d="M46 62H112" fill="none" stroke="#e8eef8" stroke-width="5" paint-order="stroke"/>
+  <path d="M106 50L126 62L106 74z" fill="#c9d3e6" stroke="#241c3d" stroke-width="12" paint-order="stroke"/>
+</g>
+</svg>

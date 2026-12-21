@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>LEVEL UPPER</title>
+<meta name="description" content="Беги, прокачивайся, побеждай боссов!">
+<meta name="theme-color" content="#3a2a7a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" href="./assets/app-icon-192.png">
+<link rel="apple-touch-icon" href="./assets/app-icon-192.png">
+<link rel="preload" href="./assets/fonts/nunito-cyrillic-900-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./assets/fonts/nunito-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./css/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- логотип: определяется один раз, используется через <use> -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="lg-a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6a8"/><stop offset=".55" stop-color="#ffd023"/><stop offset="1" stop-color="#ff8a14"/></linearGradient>
+    <linearGradient id="lg-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4fbff"/><stop offset=".5" stop-color="#48d8ff"/><stop offset="1" stop-color="#2a7bff"/></linearGradient>
+    <linearGradient id="lg-c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b6ff7a"/><stop offset="1" stop-color="#22b84a"/></linearGradient>
+    <symbol id="logo" viewBox="0 0 360 230">
+      <g transform="rotate(-4 180 120)" text-anchor="middle" font-family="Nunito, system-ui, sans-serif" font-weight="900" stroke-linejoin="round">
+        <path d="M180 4L226 46H202V66H158V46H134Z" fill="url(#lg-c)" stroke="#241c3d" stroke-width="9" paint-order="stroke"/>
+        <g font-size="86">
+          <text x="180" y="136" textLength="262" lengthAdjust="spacingAndGlyphs" fill="#241c3d" stroke="#241c3d" stroke-width="24">LEVEL</text>
+          <text x="180" y="128" textLength="262" lengthAdjust="spacingAndGlyphs" fill="#fff" stroke="#fff" stroke-width="11">LEVEL</text>
+          <text x="180" y="128" textLength="262" lengthAdjust="spacingAndGlyphs" fill="url(#lg-a)">LEVEL</text>
+        </g>
+        <g font-size="92">
+          <text x="180" y="216" textLength="320" lengthAdjust="spacingAndGlyphs" fill="#241c3d" stroke="#241c3d" stroke-width="24">UPPER</text>
+          <text x="180" y="208" textLength="320" lengthAdjust="spacingAndGlyphs" fill="#fff" stroke="#fff" stroke-width="11">UPPER</text>
+          <text x="180" y="208" textLength="320" lengthAdjust="spacingAndGlyphs" fill="url(#lg-b)">UPPER</text>
+        </g>
+        <path d="M54 60l6 15 15 6-15 6-6 15-6-15-15-6 15-6zM312 46l5 12 12 5-12 5-5 12-5-12-12-5 12-5z" fill="#fff" stroke="#241c3d" stroke-width="5" paint-order="stroke"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<div id="ui">
+  <div id="flash"></div>
+
+  <section id="hud" class="hidden">
+    <div class="hud-top">
+      <button id="btn-pause" class="btn square blue" aria-label="Пауза"><img src="./assets/icons/pause.svg" alt=""></button>
+      <div id="hud-progress" class="bar"><div class="fill"></div><img class="bar-end" src="./assets/icons/crown.svg" alt=""></div>
+      <div class="pill coins"><img src="./assets/icons/coin.svg" alt=""><span id="hud-coins">0</span></div>
+    </div>
+    <div class="hud-stats">
+      <div class="stat">
+        <span class="badge"><span id="hud-level">1</span></span>
+        <div id="hud-xp" class="bar xp"><div class="fill"></div></div>
+      </div>
+      <div class="stat">
+        <img class="stat-icon" src="./assets/icons/health.svg" alt="">
+        <div id="hud-hp" class="bar hp"><div class="fill"></div><span id="hud-hp-text">100</span></div>
+      </div>
+    </div>
+    <div id="boss-bar" class="hidden">
+      <div id="boss-name">БОСС</div>
+      <div id="boss-hp" class="bar"><div class="fill"></div><img class="bar-start" src="./assets/icons/skull.svg" alt=""></div>
+    </div>
+    <div class="weapon-card">
+      <div id="hud-weapon"><img src="./assets/icons/weapon-stone.svg" alt=""></div>
+      <div id="hud-weapon-name">Камень</div>
+    </div>
+  </section>
+
+  <div id="toast"></div>
+  <div id="tutorial" class="hidden">
+    <div class="tut-track"><span class="tut-arrow left"></span><span class="tut-arrow right"></span><img src="./assets/icons/hand.svg" alt=""></div>
+    <div class="tut-text">Веди пальцем!</div>
+  </div>
+  <div id="warning" class="hidden"><div class="warn-band"><img src="./assets/icons/skull.svg" alt=""><span>БОСС!</span><img src="./assets/icons/skull.svg" alt=""></div></div>
+
+  <section id="screen-home" class="screen hidden">
+    <div class="home-top">
+      <div class="pill coins big"><img src="./assets/icons/coin.svg" alt=""><span id="home-coins">0</span></div>
+      <div class="row">
+        <button id="btn-music" class="btn square purple toggle" aria-label="Музыка"><img src="./assets/icons/music.svg" alt=""></button>
+        <button id="btn-sound" class="btn square purple toggle" aria-label="Звуки"><img src="./assets/icons/sound.svg" alt=""></button>
+      </div>
+    </div>
+    <svg class="logo" viewBox="0 0 360 230" role="img" aria-label="LEVEL UPPER"><use href="#logo"/></svg>
+    <div class="spacer"></div>
+    <div id="home-level" class="level-pill">Уровень 1</div>
+    <button id="btn-play" class="btn huge green"><img src="./assets/icons/play.svg" alt=""><span>ИГРАТЬ</span></button>
+    <div class="row home-bottom">
+      <button id="btn-levels" class="btn wide blue"><img src="./assets/icons/levels.svg" alt=""><span>Уровни</span></button>
+      <button id="btn-shop" class="btn wide orange"><img src="./assets/icons/shop.svg" alt=""><span>Мастерская</span></button>
+    </div>
+  </section>
+
+  <section id="screen-levels" class="screen solid hidden">
+    <header class="screen-head">
+      <button id="btn-levels-back" class="btn square blue" aria-label="Назад"><img src="./assets/icons/back.svg" alt=""></button>
+      <h2>Уровни</h2><span class="head-gap"></span>
+    </header>
+    <div id="levels-grid"></div>
+  </section>
+
+  <section id="screen-shop" class="screen solid hidden">
+    <header class="screen-head">
+      <button id="btn-shop-back" class="btn square blue" aria-label="Назад"><img src="./assets/icons/back.svg" alt=""></button>
+      <h2>Мастерская</h2>
+      <div class="pill coins"><img src="./assets/icons/coin.svg" alt=""><span id="shop-coins">0</span></div>
+    </header>
+    <p class="shop-hint">Улучшения остаются навсегда!</p>
+    <div id="shop-list"></div>
+  </section>
+
+  <section id="screen-pause" class="screen dim hidden">
+    <div class="card">
+      <div class="ribbon blue">Пауза</div>
+      <button id="btn-resume" class="btn huge green"><img src="./assets/icons/play.svg" alt=""><span>Дальше</span></button>
+      <button id="btn-pause-retry" class="btn wide orange"><img src="./assets/icons/retry.svg" alt=""><span>Заново</span></button>
+      <button id="btn-pause-home" class="btn wide blue"><img src="./assets/icons/home.svg" alt=""><span>Домой</span></button>
+      <div class="row">
+        <button id="btn-pause-music" class="btn square purple toggle" aria-label="Музыка"><img src="./assets/icons/music.svg" alt=""></button>
+        <button id="btn-pause-sound" class="btn square purple toggle" aria-label="Звуки"><img src="./assets/icons/sound.svg" alt=""></button>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-win" class="screen dim win hidden">
+    <div class="rays"></div>
+    <div class="card">
+      <div id="win-title" class="ribbon green">ПОБЕДА!</div>
+      <div id="win-stars"><i class="star"></i><i class="star"></i><i class="star"></i></div>
+      <div class="reward"><img src="./assets/icons/coin.svg" alt=""><span>+</span><span id="win-coins">0</span></div>
+      <button id="btn-next" class="btn huge green"><span>ДАЛЬШЕ</span><img src="./assets/icons/next.svg" alt=""></button>
+      <button id="btn-win-home" class="btn wide blue"><img src="./assets/icons/home.svg" alt=""><span>Домой</span></button>
+    </div>
+  </section>
+
+  <section id="screen-lose" class="screen dim hidden">
+    <div class="card">
+      <div class="ribbon red">Ой-ой!</div>
+      <img class="lose-face" src="./assets/icons/zombie.svg" alt="">
+      <div id="lose-tip">Попробуй ещё раз!</div>
+      <div class="reward"><img src="./assets/icons/coin.svg" alt=""><span>+</span><span id="lose-coins">0</span></div>
+      <button id="btn-retry" class="btn huge green"><img src="./assets/icons/retry.svg" alt=""><span>ЕЩЁ РАЗ</span></button>
+      <button id="btn-lose-shop" class="btn wide orange"><img src="./assets/icons/shop.svg" alt=""><span>Мастерская</span></button>
+      <button id="btn-lose-home" class="btn wide blue"><img src="./assets/icons/home.svg" alt=""><span>Домой</span></button>
+    </div>
+  </section>
+
+  <section id="screen-loading" class="screen">
+    <svg class="logo" viewBox="0 0 360 230" role="img" aria-label="LEVEL UPPER"><use href="#logo"/></svg>
+    <div class="dots"><i></i><i></i><i></i></div>
+    <div class="loading-text">Загрузка…</div>
+  </section>
+</div>
+
+<script type="module" src="./js/game/main.js"></script>
+</body>
+</html>

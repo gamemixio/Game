@@ -1,0 +1,296 @@
+// Приложение: экраны, цикл кадров, кнопки, window.__game.
+import { LEVELS, SHOP, HERO, RULES } from './config.js';
+import * as save from './save.js';
+import * as audio from './audio.js';
+import * as ui from './ui.js';
+import * as world from './world.js';
+import * as rng from './rng.js';
+import { initInput } from './input.js';
+import { createRun, stepRun, upcoming } from './game.js';
+
+const { Art } = world;
+const STEP = 1 / 60;
+let screen = 'loading', run = null, level = 1, manual = false, acc = 0, last = 0, wake = null;
+let tutorialOn = false, dragged = 0;
+
+function setScreen(name) {
+  screen = name;
+  ui.screen(name);
+  ui.show('boss-bar', false);
+  if (name !== 'game') { ui.show('tutorial', false); ui.show('warning', false); ui.hideToast(); }
+  if (name === 'game') requestWake(); else releaseWake();
+  if (document.activeElement?.blur) document.activeElement.blur();
+}
+
+async function requestWake() {
+  try {
+    if (!wake && navigator.wakeLock && !document.hidden) {
+      wake = await navigator.wakeLock.request('screen');
+      wake.addEventListener('release', () => { wake = null; });
+      if (screen !== 'game') releaseWake();
+    }
+  } catch { wake = null; }
+}
+function releaseWake() { wake?.release().catch(() => {}); wake = null; }
+
+function soundButtons() {
+  for (const [id, on] of [['btn-music', save.data.music], ['btn-pause-music', save.data.music],
+    ['btn-sound', save.data.sound], ['btn-pause-sound', save.data.sound]]) {
+    ui.el(id)?.classList.toggle('off', !on);
+  }
+  audio.setMusic(save.data.music);
+  audio.setSound(save.data.sound);
+}
+
+function goHome() {
+  level = save.data.unlocked;
+  run = createRun(level);
+  ui.text('home-coins', save.data.coins);
+  ui.text('home-level', 'Уровень ' + level);
+  setScreen('home');
+  audio.playMusic('menu');
+}
+
+function startLevel(n) {
+  level = Math.max(1, Math.min(LEVELS.length, n | 0 || 1));
+  run = createRun(level);
+  acc = 0;
+  tutorialOn = level === 1;
+  dragged = 0;
+  setScreen('game');
+  ui.show('tutorial', tutorialOn);
+  audio.playMusic('run', LEVELS[level - 1].theme);
+  ui.toast(`УРОВЕНЬ ${level}: ${(Art.THEMES[LEVELS[level - 1].theme]?.name || '').toUpperCase()}`, 'epic');
+  updateHud();
+}
+
+const TIPS = {
+  zombie: ['Если сил мало — выбирай путь, где меньше зомби.', 'Стреляй по толпе и собирай синие ворота!'],
+  boss: ['Убегай из красных кругов!', 'Возьми оружие посильнее — босс упадёт быстрее.'],
+  fury: ['Босс разозлился! Нужно оружие сильнее или прокачка в мастерской.'],
+  gate: ['Красные ворота отнимают силы — обходи их!'],
+  skull: ['Фиолетовые черепа опасны — объезжай их!'],
+};
+
+function onEnd(result) {
+  const s = save.data;
+  if (result === 'win') {
+    const ratio = run.hp / run.maxHp;
+    const stars = 1 + (ratio >= RULES.stars[1]) + (ratio >= RULES.stars[2]);
+    const got = run.coins + RULES.winBonus(level);
+    s.coins += got;
+    s.stars[level - 1] = Math.max(s.stars[level - 1], stars);
+    s.unlocked = Math.min(LEVELS.length, Math.max(s.unlocked, level + 1));
+    run.coins = 0;
+    save.persist();
+    ui.text('win-title', level === LEVELS.length ? 'ТЫ ЧЕМПИОН!' : 'ПОБЕДА!');
+    ui.text('win-coins', got);
+    setScreen('win');
+    audio.playMusic('win');
+    if (level === LEVELS.length) ui.toast('ВСЕ БОССЫ ПОБЕЖДЕНЫ!', 'epic');
+    const els = document.querySelectorAll('#win-stars .star');
+    els.forEach((e) => e.classList.remove('on'));
+    const shown = run.id;
+    els.forEach((e, i) => {
+      if (i < stars) setTimeout(() => {
+        if (run.id === shown && screen === 'win') { e.classList.add('on'); audio.play('star'); }
+      }, 350 + i * 380);
+    });
+  } else {
+    const got = run.coins + RULES.loseBonus(level, Math.min(1, run.d / run.L.stopD));
+    s.coins += got;
+    run.coins = 0;
+    save.persist();
+    const tips = TIPS[run.cause] || TIPS.zombie;
+    let tip = tips[Math.floor(Math.random() * tips.length)];
+    const canBuy = Object.keys(SHOP).some((k) => s.upgrades[k] < SHOP[k].max && s.coins >= SHOP[k].prices[s.upgrades[k]]);
+    if (canBuy && Math.random() < 0.5) tip = 'Загляни в мастерскую — стань сильнее!';
+    ui.text('lose-tip', tip);
+    ui.text('lose-coins', got);
+    setScreen('lose');
+    audio.playMusic('lose');
+  }
+}
+
+function setPaused(on) {
+  if (on && screen === 'game') setScreen('pause');
+  else if (!on && screen === 'pause') { setScreen('game'); acc = 0; audio.resume(); }
+}
+
+function quitRun() {
+  // монеты, собранные в забеге, не пропадают
+  if (run && run.coins) { save.data.coins += run.coins; run.coins = 0; save.persist(); }
+}
+
+function openShop() {
+  setScreen('shop');
+  refreshShop();
+}
+function refreshShop() {
+  ui.text('shop-coins', save.data.coins);
+  ui.buildShop(SHOP, save.data, Art.ICONS, buy);
+}
+function buy(key) {
+  const s = save.data, item = SHOP[key], lvl = s.upgrades[key];
+  if (lvl >= item.max || s.coins < item.prices[lvl]) { audio.play('deny'); return; }
+  s.coins -= item.prices[lvl];
+  s.upgrades[key]++;
+  save.persist();
+  audio.play('buy');
+  refreshShop();
+}
+function openLevels() {
+  setScreen('levels');
+  ui.buildLevels(LEVELS, save.data, Art.THEMES, (n) => {
+    if (n > save.data.unlocked) { audio.play('deny'); return; }
+    audio.play('click');
+    startLevel(n);
+  });
+}
+
+function toggle(key) {
+  save.data[key] = !save.data[key];
+  save.persist();
+  soundButtons();
+}
+// после последнего уровня - выбор любого уровня для переигровки
+const nextLevel = () => (level < LEVELS.length ? startLevel(level + 1) : openLevels());
+
+function bindButtons() {
+  const on = (id, fn) => ui.el(id)?.addEventListener('click', () => { audio.unlock(); audio.play('click'); fn(); });
+  on('btn-play', () => startLevel(save.data.unlocked));
+  on('btn-levels', openLevels);
+  on('btn-shop', openShop);
+  on('btn-levels-back', goHome);
+  on('btn-shop-back', goHome);
+  on('btn-pause', () => setPaused(true));
+  on('btn-resume', () => setPaused(false));
+  on('btn-pause-retry', () => { quitRun(); startLevel(level); });
+  on('btn-pause-home', () => { quitRun(); goHome(); });
+  on('btn-next', nextLevel);
+  on('btn-win-home', goHome);
+  on('btn-retry', () => startLevel(level));
+  on('btn-lose-shop', openShop);
+  on('btn-lose-home', goHome);
+  for (const id of ['btn-music', 'btn-pause-music']) on(id, () => toggle('music'));
+  for (const id of ['btn-sound', 'btn-pause-sound']) on(id, () => toggle('sound'));
+}
+
+const PRIMARY = { home: 'btn-play', pause: 'btn-resume', win: 'btn-next', lose: 'btn-retry', shop: 'btn-shop-back' };
+function onPrimary() {
+  if (screen === 'levels') { startLevel(save.data.unlocked); return; }
+  ui.el(PRIMARY[screen])?.click();
+}
+function onPauseKey() {
+  if (screen === 'game') setPaused(true);
+  else if (screen === 'pause') setPaused(false);
+  else if (screen === 'shop' || screen === 'levels') goHome();
+}
+
+function onDrag(dx) {
+  if (screen !== 'game' || !run || run.over) return;
+  run.targetX = Math.max(-HERO.maxX, Math.min(HERO.maxX, run.targetX + dx));
+  dragged += Math.abs(dx);
+}
+
+function updateHud() {
+  if (!run) return;
+  ui.width('#hud-progress > .fill', run.d / run.L.stopD);
+  ui.text('hud-level', run.heroLevel);
+  ui.width('#hud-xp > .fill', run.xp / HERO.xpNeed(run.heroLevel));
+  ui.width('#hud-hp > .fill', run.hp / run.maxHp);
+  ui.text('hud-hp-text', Math.ceil(run.hp));
+  const meta = Art.WEAPON_META[run.weapon];
+  ui.src('hud-weapon', meta?.icon || '');
+  ui.text('hud-weapon-name', meta?.name || run.weapon);
+  ui.text('hud-coins', save.data.coins + run.coins);
+  const b = run.boss;
+  const fighting = !!b && (b.state === 'intro' || b.state === 'fight' || b.state === 'dead');
+  ui.show('boss-bar', fighting);
+  if (fighting) ui.width('#boss-hp > .fill', b.hp / b.maxHp);
+}
+
+// Один кусок логики (вызывается и из цикла, и из тестов).
+function step(dt) {
+  if (screen !== 'game' || !run) return;
+  stepRun(run, dt, onEnd);
+  if (tutorialOn && (dragged > 2 || Math.abs(run.x) > 1.2 || run.t > 9)) { tutorialOn = false; ui.show('tutorial', false); }
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const real = Math.min(0.1, Math.max(0, (now - last) / 1000 || 0));
+  world.watchFps((now - last) / 1000 || 0);
+  last = now;
+  if (screen === 'game' && !manual) {
+    acc += real;
+    let n = 0;
+    while (acc >= STEP && n < 6) { step(STEP); acc -= STEP; n++; }
+    if (n === 6) acc = 0;
+  }
+  if (screen === 'game') updateHud();
+  const frozen = screen === 'pause';
+  const preview = screen === 'home' || screen === 'shop' || screen === 'levels';
+  world.render(run, frozen ? 0 : real, preview);
+}
+
+function expose() {
+  window.__game = {
+    state() {
+      const r = run;
+      return {
+        screen, level, hp: r?.hp ?? 0, maxHp: r?.maxHp ?? 0, heroLevel: r?.heroLevel ?? 1, xp: r?.xp ?? 0,
+        weapon: r?.weapon ?? 'stone', x: r?.x ?? 0, z: r ? -r.d : 0,
+        progress: r ? Math.min(1, r.d / r.L.stopD) : 0,
+        zombiesAlive: r ? r.zombies.length : 0,
+        boss: r?.boss && r.boss.state !== 'wait' ? { hp: r.boss.hp, maxHp: r.boss.maxHp } : null,
+        coins: save.data.coins + (r?.coins ?? 0), era: r?.era ?? 0, over: r?.over ?? null,
+      };
+    },
+    start: (n) => startLevel(n),
+    setPaused,
+    manual(on) { manual = !!on; acc = 0; },
+    step(dt = STEP) {
+      let left = Math.min(10, Math.max(0, dt));
+      while (left > 1e-6) { const h = Math.min(STEP, left); step(h); left -= h; }
+      if (screen === 'game') updateHud();
+    },
+    setTargetX(x) { if (run && Number.isFinite(x)) run.targetX = Math.max(-HERO.maxX, Math.min(HERO.maxX, x)); },
+    upcoming: () => (run ? upcoming(run) : []),
+    resetSave() { save.reset(); soundButtons(); goHome(); },
+    save: () => save.copy(),
+    giveCoins(n) {
+      save.data.coins = Math.max(0, save.data.coins + (n | 0));
+      save.persist();
+      ui.text('home-coins', save.data.coins);
+      if (screen === 'shop') refreshShop();
+    },
+    seed: (n) => rng.seed(n),
+    audio: { log: audio.log },
+    renderInfo: () => ({ ...world.info().render, ...world.info().memory }),
+  };
+}
+
+function boot() {
+  save.load();
+  world.init(document.getElementById('game'));
+  const canvas = document.getElementById('game');
+  canvas.style.touchAction = 'none';
+  ui.initFloats();
+  bindButtons();
+  soundButtons();
+  initInput({ onDrag, onPrimary, onPause: onPauseKey, onGesture: () => audio.unlock() });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { setPaused(true); audio.suspend(); }
+    else { audio.resume(); if (screen === 'game') requestWake(); }
+    last = performance.now();
+  });
+  expose();
+  goHome();
+  requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+}
+
+boot();

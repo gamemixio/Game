@@ -1,0 +1,186 @@
+// Сферы, ворота, щит развилки, барьер, зона опасности.
+import * as THREE from 'three';
+import { cached, merge, part, ball, rbox, box, cyl, cone, torus, poly, toon, glow, outlineMat, addMesh, canvasTex, radialTex, shadow, glowSprite } from './util.js';
+import { drawIcon } from './icondata.js';
+import { WEAPON_META } from './meta.js';
+
+const HP = Math.PI / 2, INK = '#241c3d';
+export const FONT = "'Nunito', 'Arial Rounded MT Bold', system-ui, sans-serif";
+
+// ---------- сферы: один draw call (обводка склеена в геометрию) ----------
+function heartShape() {
+  const s = new THREE.Shape();
+  s.moveTo(0, -0.3); s.bezierCurveTo(-0.45, 0, -0.38, 0.34, -0.16, 0.3); s.bezierCurveTo(-0.06, 0.28, 0, 0.2, 0, 0.14);
+  s.bezierCurveTo(0, 0.2, 0.06, 0.28, 0.16, 0.3); s.bezierCurveTo(0.38, 0.34, 0.45, 0, 0, -0.3);
+  return s;
+}
+const ex = (shape, d) => new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2, curveSegments: 10 }).translate(0, 0, -d / 2);
+function starShape(R, r) { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = HP + i * Math.PI / 5, q = i % 2 ? r : R; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } return s; }
+
+const ORBS = {
+  xp: () => [
+    ball(0.27, '#25bfff', [0, 0, 0], undefined, undefined, 12), ball(0.2, '#8ef2ff', [-0.03, 0.06, 0.09], undefined, undefined, 10), ball(0.07, '#ffffff', [-0.11, 0.14, 0.23], undefined, undefined, 8),
+    torus(0.38, 0.025, '#b9f7ff', [0, 0, 0], [HP - 0.5, 0.2, 0]),
+  ],
+  bad: () => [
+    ball(0.3, '#b44dff', [0, 0.04, 0], [1.05, 1, 0.9]), rbox(0.3, 0.18, 0.26, 0.06, '#b44dff', [0, -0.23, 0]),
+    ...[-1, 1].flatMap(f => [ball(0.095, '#2a0c45', [-0.12, 0.04, 0.25 * f], [1, 1.1, 0.5]), ball(0.095, '#2a0c45', [0.12, 0.04, 0.25 * f], [1, 1.1, 0.5]), ball(0.028, '#ff5ce0', [-0.11, 0.04, 0.3 * f]), ball(0.028, '#ff5ce0', [0.11, 0.04, 0.3 * f]),
+      cone(0.045, 0.08, '#2a0c45', [0, -0.09, 0.26 * f], [0, 0, 0], 3), box(0.02, 0.12, 0.02, '#2a0c45', [-0.06, -0.25, 0.135 * f]), box(0.02, 0.12, 0.02, '#2a0c45', [0.06, -0.25, 0.135 * f])]),
+    ...[0, 1, 2, 3, 4, 5].map(i => { const a = i / 6 * Math.PI * 2; return cone(0.07, 0.22, '#6b1fb0', [Math.sin(a) * 0.4, Math.cos(a) * 0.4, -0.02], [0, 0, -a], 4); }),
+  ],
+  coin: () => [
+    cyl(0.34, 0.34, 0.09, '#ffb612', [0, 0, 0], [HP, 0, 0], 20), torus(0.33, 0.04, '#ffd84a', [0, 0, 0]),
+    part(ex(starShape(0.19, 0.085), 0.11), '#fff3a0'),
+  ],
+  heart: () => [part(ex(heartShape(), 0.16), '#ff3d63', [0, 0, 0], [0, 0, 0], 1.15), ball(0.055, '#ffd0da', [-0.19, 0.17, 0.16]), ball(0.055, '#ffd0da', [0.19, 0.17, -0.16]), box(0.08, 0.26, 0.34, '#ffffff', [0, 0.02, 0]), box(0.26, 0.08, 0.34, '#ffffff', [0, 0.02, 0])],
+};
+
+export function createOrb(type = 'xp') {
+  if (!ORBS[type]) type = 'xp';
+  const geo = cached('orb' + type, () => merge(ORBS[type]()));
+  const group = new THREE.Group();
+  const m = addMesh(group, geo, type === 'xp' ? glow() : toon());
+  m.position.y = 0.8;
+  let t = Math.random() * 6;
+  return { group, update(dt) {
+    t += dt;
+    m.position.y = 0.8 + Math.sin(t * 3.2) * 0.1;
+    if (type === 'bad') { m.rotation.y = Math.sin(t * 2) * 0.45; const s = 1.05 + Math.sin(t * 7) * 0.07; m.scale.set(s, s, s); }
+    else if (type === 'heart') { m.rotation.y = Math.sin(t * 2) * 0.6; const s = 1 + Math.max(0, Math.sin(t * 6)) * 0.12; m.scale.set(s, s, s); }
+    else m.rotation.y = t * (type === 'coin' ? 3 : 1.6);
+  } };
+}
+
+// ---------- текст на canvas ----------
+function outlinedText(g, text, x, y, size, maxW, fill = '#fff') {
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  g.font = `900 ${size}px ${FONT}`;
+  const w = g.measureText(text).width;
+  if (w > maxW) { size *= maxW / w; g.font = `900 ${size}px ${FONT}`; }
+  g.strokeStyle = INK; g.lineWidth = size * 0.2; g.strokeText(text, x, y + size * 0.04); g.strokeText(text, x, y);
+  g.fillStyle = fill; g.fillText(text, x, y);
+}
+// Шрифт может загрузиться позже — тогда перерисуем готовые текстуры
+const redraw = new Map();
+function textTex(key, w, h, draw) {
+  return cached(key, () => { const t = canvasTex(w, h, draw); redraw.set(key, () => { const c = t.image, g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); draw(g, c.width, c.height); t.needsUpdate = true; }); return t; });
+}
+if (typeof document !== 'undefined' && document.fonts) {
+  Promise.all([document.fonts.load("900 40px 'Nunito'", 'Ab1'), document.fonts.load("900 40px 'Nunito'", 'Яж')]).then(() => redraw.forEach(f => f())).catch(() => {});
+}
+
+// ---------- ворота ----------
+export function createGate({ good = true, label = '', icon = 'xp', width = 4 } = {}) {
+  const group = new THREE.Group(), inner = new THREE.Group(); group.add(inner);
+  const H = 2.5, c = good ? '#1f9bff' : '#ff3b4e', c2 = good ? '#66f08a' : '#ff8a3d';
+  const tw = 512, th = Math.max(128, Math.min(512, Math.round(512 * H / width / 16) * 16));
+  const tex = textTex(`gate${good}|${label}|${icon}|${th}`, tw, th, g => {
+    const gr = g.createLinearGradient(0, 0, 0, th);
+    gr.addColorStop(0, good ? 'rgba(90,240,140,.92)' : 'rgba(255,140,61,.92)');
+    gr.addColorStop(0.55, good ? 'rgba(31,155,255,.72)' : 'rgba(255,59,78,.75)');
+    gr.addColorStop(1, good ? 'rgba(31,120,255,.5)' : 'rgba(210,20,60,.55)');
+    g.fillStyle = gr; g.fillRect(0, 0, tw, th);
+    g.fillStyle = 'rgba(255,255,255,.14)';
+    for (let x = -th; x < tw; x += 90) { g.beginPath(); g.moveTo(x, th); g.lineTo(x + 40, th); g.lineTo(x + 40 + th * 0.5, 0); g.lineTo(x + th * 0.5, 0); g.fill(); }
+    const is = th * 0.4;
+    drawIcon(g, { xp: 'xp', health: 'health', damage: 'damage', rate: 'rate' }[icon] || 'xp', tw / 2, th * 0.27, is);
+    outlinedText(g, label, tw / 2, th * 0.70, th * 0.42, tw * 0.9);
+    g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 14; g.strokeRect(7, 7, tw - 14, th - 14);
+  });
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.FrontSide });
+  const panel = new THREE.Mesh(cached(`gp${width}`, () => new THREE.PlaneGeometry(width - 0.2, H)), mat);
+  panel.position.y = 0.3 + H / 2; inner.add(panel);
+  const frame = cached(`gf${good}${width}`, () => merge([-1, 1].flatMap(s => [
+    cyl(0.13, 0.13, 3.05, c, [s * (width / 2 - 0.08), 1.52, 0], [0, 0, 0], 10), ball(0.2, c2, [s * (width / 2 - 0.08), 3.12, 0]), cyl(0.24, 0.28, 0.2, '#514a7a', [s * (width / 2 - 0.08), 0.1, 0], [0, 0, 0], 12),
+  ]).concat([cyl(0.08, 0.08, width - 0.16, c2, [0, 0.3 + H + 0.05, 0], [0, 0, HP], 8)])));
+  addMesh(inner, frame);
+  let t = 0, popping = -1;
+  return {
+    group,
+    update(dt) {
+      t += dt;
+      if (popping >= 0) {
+        popping += dt;
+        const k = Math.min(1, popping / 0.35);
+        inner.scale.set(1 + k * 0.25, 1 + k * 0.35, 1);
+        mat.opacity = 1 - k;
+        if (k >= 1) group.visible = false;
+      } else panel.scale.y = 1 + Math.sin(t * 4) * 0.012;
+    },
+    pop() { if (popping < 0) popping = 0; },
+  };
+}
+
+// ---------- щит развилки ----------
+export function createForkSign({ weaponId = 'stone', zombies = 0, danger = false, width = 4.4 } = {}) {
+  const group = new THREE.Group();
+  const main = danger ? '#ff4757' : '#2fbf5b', dark = danger ? '#b01f3c' : '#147a44';
+  const tex = textTex(`fork${weaponId}|${zombies}|${danger}`, 512, 400, g => {
+    const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+    rr(6, 6, 500, 388, 56); g.fillStyle = INK; g.fill();
+    rr(20, 20, 472, 360, 44); g.fillStyle = main; g.fill();
+    rr(36, 36, 440, 208, 32); g.fillStyle = '#fff7e0'; g.fill();
+    g.save(); rr(36, 36, 440, 208, 32); g.clip();
+    g.translate(256, 140); g.fillStyle = WEAPON_META[weaponId]?.color || '#ffd23f'; g.globalAlpha = 0.28;
+    for (let i = 0; i < 12; i++) { g.rotate(Math.PI / 6); g.beginPath(); g.moveTo(0, 0); g.lineTo(320, -44); g.lineTo(320, 44); g.fill(); }
+    g.restore();
+    drawIcon(g, 'weapon-' + weaponId, 256, 140, 208);
+    drawIcon(g, 'zombie', 134, 313, 116);
+    outlinedText(g, '×' + zombies, 320, 318, 108, 260, '#ffffff');
+    if (danger) { drawIcon(g, 'skull', 66, 62, 72); drawIcon(g, 'skull', 446, 62, 72); }
+  });
+  const sw = Math.min(width - 0.7, 3.5), sh = sw * 400 / 512, y = 4.0;
+  const board = new THREE.Mesh(cached(`fb${sw}`, () => new THREE.PlaneGeometry(sw, sh)), cached(`fm${weaponId}|${zombies}|${danger}`, () => new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5 })));
+  board.position.set(0, y, 0.12); group.add(board);
+  const frame = cached(`ff${danger}${width}`, () => {
+    const parts = [rbox(sw * 0.96, sh * 0.96, 0.16, 0.08, dark, [0, y, 0])];
+    for (const s of [-1, 1]) parts.push(cyl(0.12, 0.15, y, dark, [s * (width / 2 - 0.22), y / 2, 0], [0, 0, 0], 10), cyl(0.24, 0.3, 0.24, '#514a7a', [s * (width / 2 - 0.22), 0.12, 0], [0, 0, 0], 12), ball(0.2, '#ffd23f', [s * (width / 2 - 0.22), y + 0.1, 0]));
+    parts.push(cyl(0.09, 0.09, width - 0.44, main, [0, y - sh / 2 - 0.1, 0], [0, 0, HP], 8));
+    return merge(parts);
+  });
+  addMesh(group, frame);
+  return { group };
+}
+
+export function createBarrier(length = 20) {
+  const g = new THREE.Group();
+  const geo = cached('barrier' + length, () => {
+    const parts = [], n = Math.max(1, Math.round(length / 1.5)), step = length / n;
+    for (let i = 0; i < n; i++) {
+      const z = -step * (i + 0.5);
+      parts.push(rbox(0.34, 0.6, step - 0.06, 0.1, i % 2 ? '#ffffff' : '#ff4757', [0, 0.36, z]));
+      parts.push(cyl(0.07, 0.07, 0.4, '#514a7a', [0, 0.82, z], [0, 0, 0], 6), ball(0.13, '#ffd23f', [0, 1.06, z], undefined, undefined, 8));
+    }
+    parts.push(rbox(0.6, 0.1, length, 0.04, '#514a7a', [0, 0.05, -length / 2]), cone(0.45, 0.9, '#ffb02e', [0, 0.5, 0.5], [HP * 0.35, 0, 0], 4));
+    return merge(parts);
+  });
+  addMesh(g, geo);
+  return g;
+}
+
+// ---------- красная зона атаки ----------
+const zoneTex = () => cached('zoneTex', () => canvasTex(256, 256, g => {
+  const r = g.createRadialGradient(128, 128, 20, 128, 128, 128);
+  r.addColorStop(0, 'rgba(255,40,70,.22)'); r.addColorStop(1, 'rgba(255,40,70,.62)');
+  g.fillStyle = r; g.beginPath(); g.arc(128, 128, 124, 0, 7); g.fill();
+  g.strokeStyle = '#fff'; g.lineWidth = 7; g.beginPath(); g.arc(128, 128, 121, 0, 7); g.stroke();
+  g.strokeStyle = '#ff2446'; g.lineWidth = 6; g.setLineDash([26, 14]); g.beginPath(); g.arc(128, 128, 108, 0, 7); g.stroke();
+  g.setLineDash([]); g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.roundRect(114, 66, 28, 84, 14); g.fill(); g.beginPath(); g.arc(128, 178, 16, 0, 7); g.fill();
+}));
+export function createDangerZone(radius = 2) {
+  const group = new THREE.Group();
+  const geo = cached('zoneGeo', () => new THREE.CircleGeometry(1, 40).rotateX(-HP));
+  const base = new THREE.Mesh(geo, cached('zoneBase', () => new THREE.MeshBasicMaterial({ map: zoneTex(), transparent: true, depthWrite: false })));
+  const fillMat = new THREE.MeshBasicMaterial({ color: '#ff1540', transparent: true, opacity: 0.4, depthWrite: false });
+  const fill = new THREE.Mesh(geo, fillMat);
+  base.scale.setScalar(radius); base.position.y = 0.06; fill.position.y = 0.08; base.renderOrder = 1; fill.renderOrder = 2;
+  group.add(base, fill);
+  function set(t) {
+    t = Math.max(0, Math.min(1, t));
+    fill.scale.setScalar(Math.max(0.001, radius * t));
+    fillMat.opacity = t > 0.82 ? 0.75 : 0.42;
+    fillMat.color.set(t > 0.93 ? '#ffd23f' : '#ff1540');
+  }
+  set(0);
+  return { group, set };
+}

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" stroke-linejoin="round" stroke-linecap="round">
+<defs>
+  <radialGradient id="bg" cx=".5" cy=".55" r=".75"><stop offset="0" stop-color="#8fe6ff"/><stop offset=".45" stop-color="#3f9bff"/><stop offset="1" stop-color="#4a28b0"/></radialGradient>
+  <linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d2ff7a"/><stop offset="1" stop-color="#22b84a"/></linearGradient>
+</defs>
+<rect width="512" height="512" fill="url(#bg)"/>
+<g fill="#fff" opacity=".14"><path d="M256 290L180-40h70zM256 290L420-30l70 60zM256 290L560 190v80zM256 290L540 470l-50 60zM256 290L40 530l-70-60zM256 290L-40 270v-80zM256 290L20 40l60-60z"/></g>
+<path d="M256 48L404 200H334V330H178V200H108Z" fill="url(#ar)" stroke="#241c3d" stroke-width="30" paint-order="stroke"/>
+<path d="M256 76L362 182" stroke="#f2ffd6" stroke-width="12" fill="none" opacity=".8"/>
+<!-- герой -->
+<g stroke="#241c3d" stroke-width="22" paint-order="stroke">
+  <path d="M150 468c6-58 50-80 106-80s100 22 106 80z" fill="#ff9d2e"/>
+  <circle cx="156" cy="322" r="26" fill="#ffc9a0"/><circle cx="356" cy="322" r="26" fill="#ffc9a0"/>
+  <ellipse cx="256" cy="312" rx="102" ry="96" fill="#ffc9a0"/>
+  <path d="M152 312C138 222 196 188 250 196C246 176 262 162 284 160C278 176 282 190 294 200C344 214 374 254 360 312C346 280 330 266 308 260C282 278 216 282 184 262C166 274 158 292 152 312Z" fill="#8a4a22"/>
+</g>
+<g>
+  <ellipse cx="218" cy="320" rx="25" ry="31" fill="#fff"/><ellipse cx="294" cy="320" rx="25" ry="31" fill="#fff"/>
+  <ellipse cx="222" cy="323" rx="16" ry="21" fill="#241c3d"/><ellipse cx="290" cy="323" rx="16" ry="21" fill="#241c3d"/>
+  <circle cx="228" cy="314" r="6" fill="#fff"/><circle cx="296" cy="314" r="6" fill="#fff"/>
+  <path d="M224 366Q256 402 288 366Z" fill="#8a2f3d" stroke="#241c3d" stroke-width="7"/>
+  <ellipse cx="184" cy="360" rx="17" ry="11" fill="#ff8f8f" opacity=".8"/><ellipse cx="328" cy="360" rx="17" ry="11" fill="#ff8f8f" opacity=".8"/>
+</g>
+<g fill="#ffe14a" stroke="#241c3d" stroke-width="12" paint-order="stroke">
+  <path d="M112 100l13 30 32 3-24 22 7 32-28-17-28 17 7-32-24-22 32-3z"/>
+  <path d="M404 92l10 23 25 2-19 17 6 25-22-13-22 13 6-25-19-17 25-2z"/>
+</g>
+</svg>
