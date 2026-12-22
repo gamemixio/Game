@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 const geoCache = new Map();
 export const cached = (key, fn) => { let v = geoCache.get(key); if (v === undefined) { v = fn(); geoCache.set(key, v); } return v; };
+export const uncache = key => { const v = geoCache.get(key); geoCache.delete(key); return v; };
 
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
 const _n = new THREE.Matrix3(), colors = new Map();

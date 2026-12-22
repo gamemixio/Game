@@ -5,6 +5,7 @@ import * as world from './world.js';
 import * as audio from './audio.js';
 import * as ui from './ui.js';
 import { hurtHero, heal, popText, vibrate } from './player.js';
+import { t } from '../i18n/index.js';
 
 const { Art } = world;
 
@@ -15,7 +16,7 @@ export function spawnBoss(run, mini, d) {
   run.boss = {
     mini, cfg, h, d, x: 0, hp: cfg.hp, maxHp: cfg.hp, r: mini ? 1.5 : 2.1,
     state: 'wait', anim: 'idle', t: 0, budget: 0, st: 0, cd: 1, enraged: false, pulse: 0, attackT: 0,
-    name: (mini ? 'Мини-босс' : (h.name || Art.THEMES[def.theme]?.bossName || 'Босс')),
+    name: t(mini ? 'boss.mini' : 'boss.' + def.theme),
   };
 }
 
@@ -77,13 +78,13 @@ function escapeBoss(run) {
   clearZones(run);
   if (b.mini) {
     b.state = 'dead'; b.anim = 'walk'; b.st = 0.4;
-    ui.toast('БОСС УБЕЖАЛ!', 'bad');
+    ui.toast(t('toast.bossGone'), 'bad');
   } else {
     b.anim = 'idle';
     run.cause = 'fury';
     run.over = 'lose';
     run.endT = 1.6;
-    ui.toast('БОСС УБЕЖАЛ!', 'bad');
+    ui.toast(t('toast.bossGone'), 'bad');
   }
 }
 
@@ -120,12 +121,12 @@ function killBoss(run) {
     run.slow = 0.6;
     heal(run, RULES.miniHeal);
     run.coins += 10 + run.level * 3;
-    ui.toast('ПОБЕДА! +♥', 'epic');
+    ui.toast(t('toast.miniWin'), 'epic');
   } else {
     run.slow = 1.6;
     run.over = 'win';
     run.endT = 3.2;
-    ui.toast('БОСС ПОВЕРЖЕН!', 'epic');
+    ui.toast(t('toast.bossDown'), 'epic');
   }
 }
 
@@ -160,7 +161,7 @@ export function updateBoss(run, dt) {
   if (!b.enraged && b.t > enrageAt) {
     b.enraged = true;
     audio.play('enrage');
-    ui.toast('БОСС ЗЛИТСЯ!', 'bad');
+    ui.toast(t('toast.bossAngry'), 'bad');
   }
   // ярость: частые волны зон, один из трёх проходов всегда свободен
   const escapeAt = b.mini ? RULES.miniEscapeAt : RULES.escapeAt;
@@ -169,7 +170,7 @@ export function updateBoss(run, dt) {
     b.cd = 0;
     clearZones(run);
     audio.play('enrage');
-    ui.toast('БОСС УБЕГАЕТ! ДОБЕЙ!', 'bad');
+    ui.toast(t('toast.bossFleeing'), 'bad');
   }
   if (b.t > escapeAt) { escapeBoss(run); return; }
 
@@ -191,7 +192,7 @@ export function updateBoss(run, dt) {
       run.shake = Math.min(0.6, run.shake + 0.2);
       world.burst(z.x, 0.3, run.d, 0xff6a2b, 22, 7, 0.3);
       if (Math.abs(run.x - z.x) < z.r + 0.1) hurtHero(run, b.cfg.dmg * (b.enraged ? 1.3 : 1), 'boss');
-      else popText(run, z.x, 1, run.d, 'МИМО!', '#9dff8a', 20);
+      else popText(run, z.x, 1, run.d, t('toast.miss'), '#9dff8a', 20);
       world.release(z.h);
       run.zones.splice(i--, 1);
     }

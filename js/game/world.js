@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import * as Art from '../art/index.js';
 import { createQuality } from './quality.js';
+import { uncache } from '../art/util.js';
 
 export { Art };
 
@@ -12,6 +13,7 @@ const live = new Set();
 const tmp = new THREE.Vector3();
 let quality = null, ratio = 1, lastEra = -1, lastWeapon = '';
 const warmed = new WeakSet();
+const SIGN_LIMIT = 12; // разных щитов развилок в памяти
 
 export function init(canvas) {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -61,7 +63,9 @@ function listFor(key) {
   return list;
 }
 export function acquire(key, make) {
-  const h = listFor(key).pop() || create(key, make);
+  const list = listFor(key);
+  if (key.startsWith('sign:')) { pools.delete(key); pools.set(key, list); } // свежие - в конце очереди
+  const h = list.pop() || create(key, make);
   const o = root(h);
   o.visible = true;
   o.scale.copy(o.userData.baseScale);
@@ -80,9 +84,48 @@ export function release(h) {
   if (!h || !live.delete(h)) return;
   const o = root(h);
   scene.remove(o);
-  if (!o.userData.once) { pools.get(o.userData.poolKey).push(h); return; }
-  // геометрии общие (из кэша арта) - освобождаем только собственный материал панели
-  o.traverse((c) => { if (c.material?.transparent && c.material.map) c.material.dispose(); });
+  if (o.userData.once) { disposePanels(h); return; }
+  pools.get(o.userData.poolKey).push(h);
+  if (o.userData.poolKey.startsWith('sign:')) trimSigns();
+}
+// геометрии общие (из кэша арта) - освобождаем только собственный материал панели ворот
+function disposePanels(h) {
+  root(h).traverse((c) => { if (c.material?.transparent && c.material.map) c.material.dispose(); });
+}
+// Смена языка: ворота из пула и их надписи. Ворота на дороге сначала освободить.
+export function dropGates() {
+  for (const [key, list] of pools) {
+    if (!key.startsWith('gate:')) continue;
+    list.forEach(disposePanels);
+    pools.delete(key);
+  }
+  Art.dropTexts();
+}
+// Щиты с разным оружием и числом зомби копятся без конца: давно не нужные уничтожаются.
+function trimSigns() {
+  const keys = [...pools.keys()].filter((k) => k.startsWith('sign:'));
+  if (keys.length <= SIGN_LIMIT) return;
+  const busy = new Set([...live].map((h) => root(h).userData.poolKey));
+  let extra = keys.length - SIGN_LIMIT;
+  for (const key of keys) {
+    if (extra <= 0) break;
+    if (busy.has(key)) continue;
+    for (const h of pools.get(key)) {
+      root(h).traverse((c) => {
+        const tex = c.material?.map;
+        if (!tex) return;
+        c.material.dispose();
+        tex.dispose();
+        tex.image.width = tex.image.height = 1; // память холста - сразу
+      });
+    }
+    // щит и его материал лежат в кэше арта под этими же параметрами
+    const [, weapon, zombies, danger] = key.split(':');
+    uncache(`fork${weapon}|${zombies}|${danger}`);
+    uncache(`fm${weapon}|${zombies}|${danger}`);
+    pools.delete(key);
+    extra--;
+  }
 }
 export function releaseAll() { for (const h of [...live]) release(h); }
 

@@ -1,23 +1,23 @@
 // Строит список объектов уровня из сегментов config. d - дистанция от старта (z = -d).
 import { LEVELS, RULES, WEAPON_ORDER } from './config.js';
 import { sizeCrowd } from './risk.js';
+import { t } from '../i18n/index.js';
 import { rand, range } from './rng.js';
 
 const LANE = 2.3;
 export const FORK_LEN = 44;
+
+export const gateLabel = (g) => (g.stat === 'x2' ? t('gate.x2')
+  : t('gate.' + g.stat, { v: (g.good ? '+' : '−') + g.value }));
 
 export function parseGate(spec) {
   const bad = spec[0] === '-';
   const [kind, v] = (bad ? spec.slice(1) : spec).split(':');
   const value = Number(v) || 0;
   const icon = { xp: 'xp', x2: 'xp', hp: 'health', dmg: 'damage', rate: 'rate' }[kind];
-  const sign = bad ? '−' : '+';
-  const label = kind === 'x2' ? 'x2 ОПЫТ'
-    : kind === 'xp' ? `${sign}${value} ОПЫТ`
-    : kind === 'hp' ? `${sign}${value}% ♥`
-    : kind === 'dmg' ? `${sign}${value}% УРОН`
-    : `${sign}${value}% ТЕМП`;
-  return { good: !bad, stat: kind, value, icon, label };
+  const gate = { good: !bad, stat: kind, value, icon };
+  gate.label = gateLabel(gate);
+  return gate;
 }
 
 function crowd(items, n, fast, tank, cx, halfW, d0, depth, lane) {

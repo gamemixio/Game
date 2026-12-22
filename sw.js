@@ -1,5 +1,5 @@
 // Сервис-воркер: сначала сеть (чтобы доходили обновления), запас из кэша для игры без интернета.
-const CACHE = 'levelupper-v4';
+const CACHE = 'levelupper-v5';
 const FILES = [
   './',
   './assets/app-icon-192.png',
@@ -9,9 +9,12 @@ const FILES = [
   './assets/fonts/nunito-cyrillic-800-normal.woff2',
   './assets/fonts/nunito-cyrillic-900-normal.woff2',
   './assets/fonts/nunito-latin-800-normal.woff2',
+  './assets/fonts/nunito-latin-ext-800-normal.woff2',
+  './assets/fonts/nunito-latin-ext-900-normal.woff2',
   './assets/fonts/nunito-latin-900-normal.woff2',
   './assets/icons/back.svg',
   './assets/icons/coin.svg',
+  './assets/icons/globe.svg',
   './assets/icons/crown.svg',
   './assets/icons/damage.svg',
   './assets/icons/hand.svg',
@@ -71,6 +74,17 @@ const FILES = [
   './js/game/save.js',
   './js/game/ui.js',
   './js/game/world.js',
+  './js/i18n/de.js',
+  './js/i18n/en.js',
+  './js/i18n/es.js',
+  './js/i18n/fr.js',
+  './js/i18n/index.js',
+  './js/i18n/it.js',
+  './js/i18n/pl.js',
+  './js/i18n/pt.js',
+  './js/i18n/ru.js',
+  './js/i18n/tr.js',
+  './js/i18n/uk.js',
   './manifest.webmanifest',
   './vendor/addons/geometries/RoundedBoxGeometry.js',
   './vendor/addons/utils/BufferGeometryUtils.js',

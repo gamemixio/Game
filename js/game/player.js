@@ -4,8 +4,8 @@ import * as world from './world.js';
 import * as audio from './audio.js';
 import * as ui from './ui.js';
 import { data } from './save.js';
+import { t, upper } from '../i18n/index.js';
 
-const ERA_NAMES = ['КАМЕННЫЙ ВЕК', 'РЫЦАРЬ!', 'СУПЕР-ГЕРОЙ!', 'КИБЕР-ГЕРОЙ!'];
 const pt = { x: 0, y: 0 };
 
 export const eraOf = (lvl) => HERO.eraLevels.filter((l) => lvl >= l).length - 1;
@@ -31,7 +31,7 @@ function setLevel(run, lvl) {
   const era = eraOf(lvl);
   if (up) {
     audio.play('levelup');
-    popText(run, run.x, 2.8, run.d, 'УРОВЕНЬ ' + lvl, '#ffe14d', 24);
+    popText(run, run.x, 2.8, run.d, t('toast.levelUp', { n: lvl }), '#ffe14d', 24);
     world.burst(run.x, 1.4, run.d, 0xffe14d, 16, 5, 0.22);
   }
   if (era !== run.era) {
@@ -40,7 +40,7 @@ function setLevel(run, lvl) {
     if (evolve) {
       audio.play('era');
       ui.flash('evolve');
-      ui.toast(ERA_NAMES[era], 'epic');
+      ui.toast(t('era.' + era), 'epic');
       world.confetti(run.x, 2.5, run.d, 60);
       vibrate(80);
     }
@@ -85,14 +85,14 @@ export function collectWeapon(run, id) {
     run.weapon = id;
     run.cooldown = 0.1;
     audio.play('weapon');
-    ui.toast((world.Art.WEAPON_META[id]?.name || id).toUpperCase() + '!', 'epic');
+    ui.toast(upper(t('weapon.' + id)) + '!', 'epic');
     world.confetti(run.x, 2, run.d, 40);
     vibrate(50);
     run.hitstop = 0.08;
   } else {
     const got = gainXp(run, 8);
     audio.play('orb');
-    popText(run, run.x, 2.5, run.d, `+${got} ОПЫТА`, '#8fe8ff');
+    popText(run, run.x, 2.5, run.d, t('toast.xp', { n: got }), '#8fe8ff');
   }
 }
 

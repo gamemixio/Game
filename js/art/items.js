@@ -1,8 +1,9 @@
 // Сферы, ворота, щит развилки, барьер, зона опасности.
 import * as THREE from 'three';
-import { cached, merge, part, ball, rbox, box, cyl, cone, torus, poly, withDetail, toon, glow, outlineMat, addMesh, freeze, canvasTex, radialTex, shadow, glowSprite } from './util.js';
+import { cached, uncache, merge, part, ball, rbox, box, cyl, cone, torus, poly, withDetail, toon, glow, outlineMat, addMesh, freeze, canvasTex, radialTex, shadow, glowSprite } from './util.js';
 import { drawIcon } from './icondata.js';
 import { WEAPON_META } from './meta.js';
+import { lang } from '../i18n/index.js';
 
 const HP = Math.PI / 2, INK = '#241c3d';
 export const FONT = "'Nunito', 'Arial Rounded MT Bold', system-ui, sans-serif";
@@ -60,13 +61,36 @@ function outlinedText(g, text, x, y, size, maxW, fill = '#fff') {
   g.strokeStyle = INK; g.lineWidth = size * 0.2; g.strokeText(text, x, y + size * 0.04); g.strokeText(text, x, y);
   g.fillStyle = fill; g.fillText(text, x, y);
 }
+// Переведённую подпись, которую пришлось бы ужать заметно сильнее русской, рисуем в две строки.
+const RU_EM = 5.99; // ширина типовой русской подписи урона в долях кегля (Nunito 900)
+function needsTwoLines(g, label, size, maxW) {
+  if (!label.includes(' ')) return false;
+  g.font = `900 ${size}px ${FONT}`;
+  const fit = w => Math.min(1, maxW / w);
+  return fit(g.measureText(label.replace('-', '+')).width) < 0.85 * fit(RU_EM * size); // знак не влияет на выбор
+}
 // Шрифт может загрузиться позже — тогда перерисуем готовые текстуры
 const redraw = new Map();
 function textTex(key, w, h, draw) {
   return cached(key, () => { const t = canvasTex(w, h, draw); redraw.set(key, () => { const c = t.image, g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); draw(g, c.width, c.height); t.needsUpdate = true; }); return t; });
 }
 if (typeof document !== 'undefined' && document.fonts) {
-  Promise.all([document.fonts.load("900 40px 'Nunito'", 'Ab1'), document.fonts.load("900 40px 'Nunito'", 'Яж')]).then(() => redraw.forEach(f => f())).catch(() => {});
+  // по символу из каждого подмножества: латиница, расширенная латиница, кириллица
+  Promise.all([800, 900].map(wt => document.fonts.load(`${wt} 40px 'Nunito'`, 'Ab1×ążğşışœЯжєїґ'))).then(() => redraw.forEach(f => f())).catch(() => {});
+}
+
+const captions = new Set(); // ключи текстур с подписями ворот
+// Освободить все нарисованные подписи (звать при смене языка, до создания новых ворот; пулы gate:* очистить).
+// Ворота, оставшиеся в пуле или на дороге, не ломаются: three.js загрузит их текстуру заново.
+export function dropTexts() {
+  let n = 0;
+  for (const key of captions) {
+    const tex = uncache(key);
+    if (tex) { tex.dispose(); n++; }
+    redraw.delete(key);
+  }
+  captions.clear();
+  return n;
 }
 
 // ---------- ворота ----------
@@ -74,7 +98,10 @@ export function createGate({ good = true, label = '', icon = 'xp', width = 4 } =
   const group = new THREE.Group(), inner = new THREE.Group(); group.add(inner);
   const H = 2.5, c = good ? '#1f9bff' : '#ff3b4e', c2 = good ? '#66f08a' : '#ff8a3d';
   const tw = 512, th = Math.max(128, Math.min(512, Math.round(512 * H / width / 16) * 16));
-  const tex = textTex(`gate${good}|${label}|${icon}|${th}`, tw, th, g => {
+  const russian = lang() === 'ru';
+  const key = `gate${good}|${label}|${icon}|${th}`;
+  captions.add(key);
+  const tex = textTex(key, tw, th, g => {
     const gr = g.createLinearGradient(0, 0, 0, th);
     gr.addColorStop(0, good ? 'rgba(90,240,140,.92)' : 'rgba(255,140,61,.92)');
     gr.addColorStop(0.55, good ? 'rgba(31,155,255,.72)' : 'rgba(255,59,78,.75)');
@@ -82,9 +109,13 @@ export function createGate({ good = true, label = '', icon = 'xp', width = 4 } =
     g.fillStyle = gr; g.fillRect(0, 0, tw, th);
     g.fillStyle = 'rgba(255,255,255,.14)';
     for (let x = -th; x < tw; x += 90) { g.beginPath(); g.moveTo(x, th); g.lineTo(x + 40, th); g.lineTo(x + 40 + th * 0.5, 0); g.lineTo(x + th * 0.5, 0); g.fill(); }
-    const is = th * 0.4;
-    drawIcon(g, { xp: 'xp', health: 'health', damage: 'damage', rate: 'rate' }[icon] || 'xp', tw / 2, th * 0.27, is);
-    outlinedText(g, label, tw / 2, th * 0.70, th * 0.42, tw * 0.9);
+    const two = !russian && needsTwoLines(g, label, th * 0.42, tw * 0.9);
+    drawIcon(g, { xp: 'xp', health: 'health', damage: 'damage', rate: 'rate' }[icon] || 'xp', tw / 2, th * (two ? 0.16 : 0.27), th * (two ? 0.23 : 0.4));
+    if (two) { // число крупно, слово под ним
+      const i = label.indexOf(' ');
+      outlinedText(g, label.slice(0, i), tw / 2, th * 0.47, th * 0.31, tw * 0.9);
+      outlinedText(g, label.slice(i + 1), tw / 2, th * 0.80, th * 0.24, tw * 0.9);
+    } else outlinedText(g, label, tw / 2, th * 0.70, th * 0.42, tw * 0.9);
     g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 14; g.strokeRect(7, 7, tw - 14, th - 14);
   });
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.FrontSide });

@@ -1,7 +1,12 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
+<script>/* язык страницы до загрузки модулей: от него зависят CSS-правила */
+try { var l; try { l = JSON.parse(localStorage.getItem('levelupper.save.v1')).lang; } catch (e) {}
+  var all = 'ru uk en de es fr it pt pl tr'.split(' ');
+  if (all.indexOf(l) < 0) l = (navigator.languages || [navigator.language]).map(function (t) { return String(t).toLowerCase().split(/[-_]/)[0]; }).filter(function (c) { return all.indexOf(c) >= 0; })[0];
+  document.documentElement.lang = l || 'en'; } catch (e) {}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>LEVEL UPPER</title>
 <meta name="description" content="Беги, прокачивайся, побеждай боссов!">
@@ -50,7 +55,7 @@
 
   <section id="hud" class="hidden">
     <div class="hud-top">
-      <button id="btn-pause" class="btn square blue" aria-label="Пауза"><img src="./assets/icons/pause.svg" alt=""></button>
+      <button id="btn-pause" class="btn square blue" aria-label="Пауза" data-i18n-aria="ui.pause"><img src="./assets/icons/pause.svg" alt=""></button>
       <div id="hud-progress" class="bar"><div class="fill"></div><img class="bar-end" src="./assets/icons/crown.svg" alt=""></div>
       <div class="pill coins"><img src="./assets/icons/coin.svg" alt=""><span id="hud-coins">0</span></div>
     </div>
@@ -65,7 +70,7 @@
       </div>
     </div>
     <div id="boss-bar" class="hidden">
-      <div id="boss-name">БОСС</div>
+      <div id="boss-name" data-i18n="ui.boss">БОСС</div>
       <div id="boss-hp" class="bar"><div class="fill"></div><img class="bar-start" src="./assets/icons/skull.svg" alt=""></div>
     </div>
     <div class="weapon-card">
@@ -77,55 +82,64 @@
   <div id="toast"></div>
   <div id="tutorial" class="hidden">
     <div class="tut-track"><span class="tut-arrow left"></span><span class="tut-arrow right"></span><img src="./assets/icons/hand.svg" alt=""></div>
-    <div class="tut-text">Веди пальцем!</div>
+    <div class="tut-text" data-i18n="ui.swipe">Веди пальцем!</div>
   </div>
-  <div id="warning" class="hidden"><div class="warn-band"><img src="./assets/icons/skull.svg" alt=""><span>БОСС!</span><img src="./assets/icons/skull.svg" alt=""></div></div>
+  <div id="warning" class="hidden"><div class="warn-band"><img src="./assets/icons/skull.svg" alt=""><span data-i18n="ui.bossWarning">БОСС!</span><img src="./assets/icons/skull.svg" alt=""></div></div>
 
   <section id="screen-home" class="screen hidden">
     <div class="home-top">
       <div class="pill coins big"><img src="./assets/icons/coin.svg" alt=""><span id="home-coins">0</span></div>
       <div class="row">
-        <button id="btn-music" class="btn square purple toggle" aria-label="Музыка"><img src="./assets/icons/music.svg" alt=""></button>
-        <button id="btn-sound" class="btn square purple toggle" aria-label="Звуки"><img src="./assets/icons/sound.svg" alt=""></button>
+        <button id="btn-lang" class="btn square purple" aria-label="Язык" data-i18n-aria="ui.language"><img src="./assets/icons/globe.svg" alt=""></button>
+        <button id="btn-music" class="btn square purple toggle" aria-label="Музыка" data-i18n-aria="ui.music"><img src="./assets/icons/music.svg" alt=""></button>
+        <button id="btn-sound" class="btn square purple toggle" aria-label="Звуки" data-i18n-aria="ui.sound"><img src="./assets/icons/sound.svg" alt=""></button>
       </div>
     </div>
     <div class="logo-wrap"><svg class="logo" viewBox="0 0 360 230" role="img" aria-label="LEVEL UPPER"><use href="#logo"/></svg></div>
     <div class="spacer"></div>
     <div id="home-level" class="level-pill">Уровень 1</div>
-    <button id="btn-play" class="btn huge green"><img src="./assets/icons/play.svg" alt=""><span>ИГРАТЬ</span></button>
+    <button id="btn-play" class="btn huge green"><img src="./assets/icons/play.svg" alt=""><span data-i18n="ui.play">ИГРАТЬ</span></button>
     <div class="row home-bottom">
-      <button id="btn-levels" class="btn wide blue"><img src="./assets/icons/levels.svg" alt=""><span>Уровни</span></button>
-      <button id="btn-shop" class="btn wide orange"><img src="./assets/icons/shop.svg" alt=""><span>Мастерская</span></button>
+      <button id="btn-levels" class="btn wide blue"><img src="./assets/icons/levels.svg" alt=""><span data-i18n="ui.levels">Уровни</span></button>
+      <button id="btn-shop" class="btn wide orange"><img src="./assets/icons/shop.svg" alt=""><span data-i18n="ui.shop">Мастерская</span></button>
     </div>
   </section>
 
   <section id="screen-levels" class="screen solid hidden">
     <header class="screen-head">
-      <button id="btn-levels-back" class="btn square blue" aria-label="Назад"><img src="./assets/icons/back.svg" alt=""></button>
-      <h2>Уровни</h2><span class="head-gap"></span>
+      <button id="btn-levels-back" class="btn square blue" aria-label="Назад" data-i18n-aria="ui.back"><img src="./assets/icons/back.svg" alt=""></button>
+      <h2 data-i18n="ui.levels">Уровни</h2><span class="head-gap"></span>
     </header>
     <div id="levels-grid"></div>
   </section>
 
   <section id="screen-shop" class="screen solid hidden">
     <header class="screen-head">
-      <button id="btn-shop-back" class="btn square blue" aria-label="Назад"><img src="./assets/icons/back.svg" alt=""></button>
-      <h2>Мастерская</h2>
+      <button id="btn-shop-back" class="btn square blue" aria-label="Назад" data-i18n-aria="ui.back"><img src="./assets/icons/back.svg" alt=""></button>
+      <h2 data-i18n="ui.shop">Мастерская</h2>
       <div class="pill coins"><img src="./assets/icons/coin.svg" alt=""><span id="shop-coins">0</span></div>
     </header>
-    <p class="shop-hint">Улучшения остаются навсегда!</p>
+    <p class="shop-hint" data-i18n="shop.hint">Улучшения остаются навсегда!</p>
     <div id="shop-list"></div>
+  </section>
+
+  <section id="screen-lang" class="screen solid hidden">
+    <header class="screen-head">
+      <button id="btn-lang-back" class="btn square blue" aria-label="Назад" data-i18n-aria="ui.back"><img src="./assets/icons/back.svg" alt=""></button>
+      <h2 data-i18n="ui.language">Язык</h2><span class="head-gap"></span>
+    </header>
+    <div id="lang-list"></div>
   </section>
 
   <section id="screen-pause" class="screen dim hidden">
     <div class="card">
-      <div class="ribbon blue">Пауза</div>
-      <button id="btn-resume" class="btn huge green"><img src="./assets/icons/play.svg" alt=""><span>Дальше</span></button>
-      <button id="btn-pause-retry" class="btn wide orange"><img src="./assets/icons/retry.svg" alt=""><span>Заново</span></button>
-      <button id="btn-pause-home" class="btn wide blue"><img src="./assets/icons/home.svg" alt=""><span>Домой</span></button>
+      <div class="ribbon blue" data-i18n="ui.pause">Пауза</div>
+      <button id="btn-resume" class="btn huge green"><img src="./assets/icons/play.svg" alt=""><span data-i18n="ui.resume">Дальше</span></button>
+      <button id="btn-pause-retry" class="btn wide orange"><img src="./assets/icons/retry.svg" alt=""><span data-i18n="ui.retry">Заново</span></button>
+      <button id="btn-pause-home" class="btn wide blue"><img src="./assets/icons/home.svg" alt=""><span data-i18n="ui.home">Домой</span></button>
       <div class="row">
-        <button id="btn-pause-music" class="btn square purple toggle" aria-label="Музыка"><img src="./assets/icons/music.svg" alt=""></button>
-        <button id="btn-pause-sound" class="btn square purple toggle" aria-label="Звуки"><img src="./assets/icons/sound.svg" alt=""></button>
+        <button id="btn-pause-music" class="btn square purple toggle" aria-label="Музыка" data-i18n-aria="ui.music"><img src="./assets/icons/music.svg" alt=""></button>
+        <button id="btn-pause-sound" class="btn square purple toggle" aria-label="Звуки" data-i18n-aria="ui.sound"><img src="./assets/icons/sound.svg" alt=""></button>
       </div>
     </div>
   </section>
@@ -136,27 +150,27 @@
       <div id="win-title" class="ribbon green">ПОБЕДА!</div>
       <div id="win-stars"><i class="star"></i><i class="star"></i><i class="star"></i></div>
       <div class="reward"><img src="./assets/icons/coin.svg" alt=""><span>+</span><span id="win-coins">0</span></div>
-      <button id="btn-next" class="btn huge green"><span>ДАЛЬШЕ</span><img src="./assets/icons/next.svg" alt=""></button>
-      <button id="btn-win-home" class="btn wide blue"><img src="./assets/icons/home.svg" alt=""><span>Домой</span></button>
+      <button id="btn-next" class="btn huge green"><span data-i18n="ui.next">ДАЛЬШЕ</span><img src="./assets/icons/next.svg" alt=""></button>
+      <button id="btn-win-home" class="btn wide blue"><img src="./assets/icons/home.svg" alt=""><span data-i18n="ui.home">Домой</span></button>
     </div>
   </section>
 
   <section id="screen-lose" class="screen dim hidden">
     <div class="card">
-      <div class="ribbon red">Ой-ой!</div>
+      <div class="ribbon red" data-i18n="ui.oops">Ой-ой!</div>
       <img class="lose-face" src="./assets/icons/zombie.svg" alt="">
       <div id="lose-tip">Попробуй ещё раз!</div>
       <div class="reward"><img src="./assets/icons/coin.svg" alt=""><span>+</span><span id="lose-coins">0</span></div>
-      <button id="btn-retry" class="btn huge green"><img src="./assets/icons/retry.svg" alt=""><span>ЕЩЁ РАЗ</span></button>
-      <button id="btn-lose-shop" class="btn wide orange"><img src="./assets/icons/shop.svg" alt=""><span>Мастерская</span></button>
-      <button id="btn-lose-home" class="btn wide blue"><img src="./assets/icons/home.svg" alt=""><span>Домой</span></button>
+      <button id="btn-retry" class="btn huge green"><img src="./assets/icons/retry.svg" alt=""><span data-i18n="ui.again">ЕЩЁ РАЗ</span></button>
+      <button id="btn-lose-shop" class="btn wide orange"><img src="./assets/icons/shop.svg" alt=""><span data-i18n="ui.shop">Мастерская</span></button>
+      <button id="btn-lose-home" class="btn wide blue"><img src="./assets/icons/home.svg" alt=""><span data-i18n="ui.home">Домой</span></button>
     </div>
   </section>
 
   <section id="screen-loading" class="screen">
     <svg class="logo" viewBox="0 0 360 230" role="img" aria-label="LEVEL UPPER"><use href="#logo"/></svg>
     <div class="dots"><i></i><i></i><i></i></div>
-    <div class="loading-text">Загрузка…</div>
+    <div class="loading-text" data-i18n="ui.loading"></div>
   </section>
 </div>
 

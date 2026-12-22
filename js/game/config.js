@@ -33,10 +33,10 @@ export const HERO = {
 };
 
 export const SHOP = {
-  damage: { name: 'Урон',     step: 0.10, max: 10, prices: [50, 80, 120, 170, 230, 300, 380, 470, 570, 700] },
-  health: { name: 'Здоровье', step: 14,   max: 10, prices: [40, 70, 100, 140, 190, 250, 320, 400, 500, 620] },
-  rate:   { name: 'Темп',     step: 0.07, max: 8,  prices: [60, 100, 150, 210, 280, 360, 450, 560] },
-  magnet: { name: 'Магнит',   step: 0.55, max: 5,  prices: [40, 80, 130, 190, 260] },
+  damage: { step: 0.10, max: 10, prices: [50, 80, 120, 170, 230, 300, 380, 470, 570, 700] },
+  health: { step: 14,   max: 10, prices: [40, 70, 100, 140, 190, 250, 320, 400, 500, 620] },
+  rate:   { step: 0.07, max: 8,  prices: [60, 100, 150, 210, 280, 360, 450, 560] },
+  magnet: { step: 0.55, max: 5,  prices: [40, 80, 130, 190, 260] },
 };
 
 export const ZOMBIE = {

@@ -27,7 +27,7 @@ function serve(root = ROOT) {
 }
 
 const launch = () => chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const PIXEL = { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 };
+const PIXEL = { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, locale: 'ru-RU' };
 
 // Открывает игру в новом контексте; собирает ошибки и внешние запросы.
 async function open(browser, server, { ctx = {}, init, save, sw = false, seed } = {}) {

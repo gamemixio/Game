@@ -1,11 +1,15 @@
 // Работа с DOM: экраны, HUD, тосты, всплывающие числа, магазин, уровни.
+import { t, LANGS } from '../i18n/index.js';
+
 const $ = (id) => document.getElementById(id);
-const SCREENS = ['loading', 'home', 'levels', 'shop', 'pause', 'win', 'lose'];
+const SCREENS = ['loading', 'home', 'levels', 'shop', 'lang', 'pause', 'win', 'lose'];
 const cache = new Map();
 // отдельно тексты и картинки: ключи не склеиваются из строк каждый кадр
 const texts = new Map(), images = new Map();
 
 export function el(id) { return $(id); }
+// после смены языка разметка переписана: записать тексты заново
+export function forget() { texts.clear(); }
 function set(map, id, value, apply) {
   if (map.get(id) === value) return;
   map.set(id, value);
@@ -43,6 +47,19 @@ export function toast(msg, kind = 'good', { seconds = 0, top = '' } = {}) {
   e.style.top = top;
   e.classList.remove('hidden');
   restart(e, ['show', 'good', 'bad', 'epic'], ['show', kind]);
+  fit(e);
+}
+// длинная надпись (не на всех языках она короткая) уменьшается: не шире полосы и не выше двух строк
+function fit(e) {
+  e.style.left = e.style.right = '8%'; // надпись «подпрыгивает» в 1.18 раза и всё равно должна быть в экране
+  e.style.fontSize = '';
+  const style = getComputedStyle(e);
+  let size = parseFloat(style.fontSize);
+  const ratio = parseFloat(style.lineHeight) / size || 1.1;
+  for (let i = 0; i < 12 && (e.scrollWidth > e.clientWidth + 1 || e.clientHeight > size * ratio * 2.3); i++) {
+    size *= 0.92;
+    e.style.fontSize = size + 'px';
+  }
 }
 export function hideToast() { const e = $('toast'); if (e) e.classList.remove('show'); }
 export function flash(kind) {
@@ -83,7 +100,7 @@ export function floatText(x, y, msg, color = '#fff', size = 22) {
   }
 }
 
-export function buildLevels(levels, data, themes, onPick) {
+export function buildLevels(levels, data, onPick) {
   const grid = $('levels-grid');
   if (!grid) return;
   grid.textContent = '';
@@ -98,7 +115,7 @@ export function buildLevels(levels, data, themes, onPick) {
     if (n === data.unlocked) b.classList.add('current');
     const stars = [0, 1, 2].map((s) => `<i class="star${s < data.stars[i] ? ' on' : ''}"></i>`).join('');
     b.innerHTML = `<span class="level-num">${n}</span><span class="level-name"></span><span class="stars">${stars}</span>`;
-    b.querySelector('.level-name').textContent = themes?.[def.theme]?.name || def.theme;
+    b.querySelector('.level-name').textContent = t('theme.' + def.theme);
     b.addEventListener('click', () => onPick(n));
     grid.appendChild(b);
   });
@@ -119,10 +136,27 @@ export function buildShop(shop, data, icons, onBuy) {
     else if (data.coins < s.prices[lvl]) b.classList.add('disabled');
     b.innerHTML = '<img alt=""><span class="shop-name"></span><span class="shop-lvl"></span><span class="shop-price"></span>';
     b.querySelector('img').src = icons?.[key] || '';
-    b.querySelector('.shop-name').textContent = s.name;
-    b.querySelector('.shop-lvl').textContent = `Ур. ${lvl}/${s.max}`;
-    b.querySelector('.shop-price').textContent = maxed ? 'МАКС' : s.prices[lvl];
+    b.querySelector('.shop-name').textContent = t('shop.' + key);
+    b.querySelector('.shop-lvl').textContent = t('shop.level', { lvl, max: s.max });
+    b.querySelector('.shop-price').textContent = maxed ? t('shop.max') : s.prices[lvl];
     b.addEventListener('click', () => onBuy(key));
+    list.appendChild(b);
+  }
+}
+
+export function buildLangs(current, onPick) {
+  const list = $('lang-list');
+  if (!list) return;
+  list.textContent = '';
+  for (const { code, name } of LANGS) {
+    const b = document.createElement('button');
+    b.className = 'lang-item';
+    b.type = 'button';
+    b.dataset.lang = code;
+    b.lang = code;
+    b.textContent = name;
+    if (code === current) b.classList.add('current');
+    b.addEventListener('click', () => onPick(code));
     list.appendChild(b);
   }
 }

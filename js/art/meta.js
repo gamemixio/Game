@@ -1,27 +1,32 @@
 // Справочники оружия, тем и иконок. Пути относительные (GitHub Pages в подпапке).
+import { t } from '../i18n/index.js';
+
 const w = id => `assets/icons/weapon-${id}.svg`;
 
 export const WEAPON_IDS = ['stone', 'spear', 'bow', 'crossbow', 'blunderbuss', 'minigun', 'rocket', 'laser', 'plasma'];
 
+// Названия берутся из переводов при каждом чтении — смена языка действует сразу.
+const weapon = (id, color) => ({ get name() { return t('weapon.' + id); }, icon: w(id), color });
 export const WEAPON_META = {
-  stone:       { name: 'Камень',   icon: w('stone'),       color: '#a9b4c6' },
-  spear:       { name: 'Копьё',    icon: w('spear'),       color: '#d99a4e' },
-  bow:         { name: 'Лук',      icon: w('bow'),         color: '#7ccf4a' },
-  crossbow:    { name: 'Арбалет',  icon: w('crossbow'),    color: '#2fc7b0' },
-  blunderbuss: { name: 'Мушкет',   icon: w('blunderbuss'), color: '#ffb02e' },
-  minigun:     { name: 'Пулемёт',  icon: w('minigun'),     color: '#5b8cff' },
-  rocket:      { name: 'Ракетница', icon: w('rocket'),     color: '#ff5c5c' },
-  laser:       { name: 'Лазер',    icon: w('laser'),       color: '#ff4fd8' },
-  plasma:      { name: 'Плазма',   icon: w('plasma'),      color: '#39e6ff' },
+  stone: weapon('stone', '#a9b4c6'),
+  spear: weapon('spear', '#d99a4e'),
+  bow: weapon('bow', '#7ccf4a'),
+  crossbow: weapon('crossbow', '#2fc7b0'),
+  blunderbuss: weapon('blunderbuss', '#ffb02e'),
+  minigun: weapon('minigun', '#5b8cff'),
+  rocket: weapon('rocket', '#ff5c5c'),
+  laser: weapon('laser', '#ff4fd8'),
+  plasma: weapon('plasma', '#39e6ff'),
 };
 
+const theme = (id, accent) => ({ get name() { return t('theme.' + id); }, accent, get bossName() { return t('boss.' + id); } });
 export const THEMES = {
-  meadow: { name: 'Лужайка',       accent: '#5fd13b', bossName: 'Пень-Великан' },
-  desert: { name: 'Пустыня',       accent: '#ffb52e', bossName: 'Царь Скорпион' },
-  snow:   { name: 'Снежные горы',  accent: '#5cc8ff', bossName: 'Ледяной Йети' },
-  city:   { name: 'Город',         accent: '#8e7bff', bossName: 'Мега-Робот' },
-  lava:   { name: 'Вулкан',        accent: '#ff6a2b', bossName: 'Лавовый Голем' },
-  space:  { name: 'Космос',        accent: '#c25bff', bossName: 'Космо-Осьминог' },
+  meadow: theme('meadow', '#5fd13b'),
+  desert: theme('desert', '#ffb52e'),
+  snow: theme('snow', '#5cc8ff'),
+  city: theme('city', '#8e7bff'),
+  lava: theme('lava', '#ff6a2b'),
+  space: theme('space', '#c25bff'),
 };
 
 const i = n => `assets/icons/${n}.svg`;

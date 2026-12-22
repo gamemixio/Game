@@ -6,8 +6,9 @@ import * as ui from './ui.js';
 import * as world from './world.js';
 import * as rng from './rng.js';
 import { initInput } from './input.js';
-import { createRun, stepRun, upcoming } from './game.js';
+import { createRun, stepRun, upcoming, relabelGates } from './game.js';
 import { initFps, fpsFrame } from './fps.js';
+import { t, upper, lang, setLang, onLang, detect, applyI18n } from '../i18n/index.js';
 
 const { Art } = world;
 const STEP = 1 / 60;
@@ -15,7 +16,7 @@ const STEP = 1 / 60;
 // (свёрнутое приложение) не проматывается, чтобы не было рывка.
 const MAX_FRAME = 0.25, STALL = 0.5;
 let screen = 'loading', run = null, level = 1, manual = false, acc = 0, last = 0, wake = null, skip = false;
-let tutorialOn = false, dragged = 0;
+let tutorialOn = false, dragged = 0, tipKey = '';
 
 function setScreen(name) {
   screen = name;
@@ -72,7 +73,7 @@ function goHome() {
   level = save.data.unlocked;
   run = createRun(level);
   ui.text('home-coins', save.data.coins);
-  ui.text('home-level', 'Уровень ' + level);
+  ui.text('home-level', t('ui.level', { n: level }));
   setScreen('home');
   audio.playMusic('menu');
 }
@@ -87,18 +88,19 @@ function startLevel(n) {
   ui.show('tutorial', tutorialOn);
   ui.show('warning', false);
   audio.playMusic('run', LEVELS[level - 1].theme);
-  ui.toast(`УРОВЕНЬ ${level}: ${(Art.THEMES[LEVELS[level - 1].theme]?.name || '').toUpperCase()}`, 'epic');
+  ui.toast(t('toast.level', { n: level, name: upper(t('theme.' + LEVELS[level - 1].theme)) }), 'epic');
   updateHud();
   world.render(run, 0, false, 1);
   skip = true; // долгий кадр подготовки уровня не считается игровым временем
 }
 
+// ключи подсказок по причине проигрыша
 const TIPS = {
-  zombie: ['Если сил мало — выбирай путь, где меньше зомби.', 'Стреляй по толпе и собирай синие ворота!'],
-  boss: ['Убегай из красных кругов!', 'Возьми оружие посильнее — босс упадёт быстрее.'],
-  fury: ['Босс убежал! Нужно оружие сильнее или прокачка в мастерской.'],
-  gate: ['Красные ворота отнимают силы — обходи их!'],
-  skull: ['Фиолетовые черепа опасны — объезжай их!'],
+  zombie: ['tip.zombie1', 'tip.zombie2'],
+  boss: ['tip.boss1', 'tip.boss2'],
+  fury: ['tip.fury'],
+  gate: ['tip.gate'],
+  skull: ['tip.skull'],
 };
 
 // Награды и прогресс - в момент гибели босса или героя.
@@ -118,11 +120,13 @@ function onResult(result) {
   save.persist();
 }
 
+const winTitle = () => ui.text('win-title', t(level === LEVELS.length ? 'ui.champion' : 'ui.victory'));
+
 // Экран итога - после финальной анимации.
 function onEnd(result) {
   const s = save.data;
   if (result === 'win') {
-    ui.text('win-title', level === LEVELS.length ? 'ТЫ ЧЕМПИОН!' : 'ПОБЕДА!');
+    winTitle();
     ui.text('win-coins', run.reward);
     setScreen('win');
     audio.playMusic('win');
@@ -136,10 +140,10 @@ function onEnd(result) {
     });
   } else {
     const tips = TIPS[run.cause] || TIPS.zombie;
-    let tip = tips[Math.floor(Math.random() * tips.length)];
+    tipKey = tips[Math.floor(Math.random() * tips.length)];
     const canBuy = Object.keys(SHOP).some((k) => s.upgrades[k] < SHOP[k].max && s.coins >= SHOP[k].prices[s.upgrades[k]]);
-    if (canBuy) tip = 'Загляни в мастерскую — стань сильнее!';
-    ui.text('lose-tip', tip);
+    if (canBuy) tipKey = 'tip.shop';
+    ui.text('lose-tip', t(tipKey));
     ui.text('lose-coins', run.reward);
     setScreen('lose');
     audio.playMusic('lose');
@@ -176,12 +180,53 @@ function buy(key) {
 }
 function openLevels() {
   setScreen('levels');
-  ui.buildLevels(LEVELS, save.data, Art.THEMES, (n) => {
+  buildLevelList();
+}
+function buildLevelList() {
+  ui.buildLevels(LEVELS, save.data, (n) => {
     if (n > save.data.unlocked) { audio.play('deny'); return; }
     audio.play('click');
     startLevel(n);
   });
 }
+
+function openLangs() {
+  setScreen('lang');
+  buildLangList();
+}
+function buildLangList() {
+  ui.buildLangs(lang(), (code) => {
+    audio.play('click');
+    save.data.lang = code;
+    save.persist();
+    setLang(code);
+  });
+}
+
+// Смена языка на лету: разметка и всё, что уже нарисовано кодом.
+function relabel() {
+  applyI18n();
+  ui.forget();
+  // надписи ворот на старом языке освобождаются, ворота на дороге - уже с новыми
+  if (screen === 'game' || screen === 'pause' || screen === 'win' || screen === 'lose') relabelGates(run);
+  else if (run) {
+    world.releaseAll();
+    world.dropGates();
+    run = createRun(level);
+    ui.text('home-level', t('ui.level', { n: level }));
+  }
+  if (screen === 'lang') buildLangList();
+  if (screen === 'shop') refreshShop();
+  if (screen === 'levels') buildLevelList();
+  if (screen === 'win') winTitle();
+  if (screen === 'lose') ui.text('lose-tip', t(tipKey));
+  if (screen === 'game' || screen === 'pause') {
+    ui.text('home-level', t('ui.level', { n: level }));
+    if (run.boss) { run.boss.name = t(run.boss.mini ? 'boss.mini' : 'boss.' + run.L.def.theme); ui.text('boss-name', run.boss.name); }
+  }
+  updateHud();
+}
+const applyLang = () => setLang(save.data.lang || detect());
 
 function toggle(key) {
   save.data[key] = !save.data[key];
@@ -196,6 +241,8 @@ function bindButtons() {
   on('btn-play', () => startLevel(save.data.unlocked));
   on('btn-levels', openLevels);
   on('btn-shop', openShop);
+  on('btn-lang', openLangs);
+  on('btn-lang-back', goHome);
   on('btn-levels-back', goHome);
   on('btn-shop-back', goHome);
   on('btn-pause', () => setPaused(true));
@@ -211,7 +258,7 @@ function bindButtons() {
   for (const id of ['btn-sound', 'btn-pause-sound']) on(id, () => toggle('sound'));
 }
 
-const PRIMARY = { home: 'btn-play', pause: 'btn-resume', win: 'btn-next', lose: 'btn-retry', shop: 'btn-shop-back' };
+const PRIMARY = { home: 'btn-play', pause: 'btn-resume', win: 'btn-next', lose: 'btn-retry', shop: 'btn-shop-back', lang: 'btn-lang-back' };
 function onPrimary() {
   if (screen === 'levels') { startLevel(save.data.unlocked); return; }
   ui.el(PRIMARY[screen])?.click();
@@ -219,7 +266,7 @@ function onPrimary() {
 function onPauseKey() {
   if (screen === 'game') setPaused(true);
   else if (screen === 'pause') setPaused(false);
-  else if (screen === 'shop' || screen === 'levels') goHome();
+  else if (screen === 'shop' || screen === 'levels' || screen === 'lang') goHome();
 }
 
 function onDrag(dx) {
@@ -237,7 +284,7 @@ function updateHud() {
   ui.text('hud-hp-text', Math.ceil(run.hp));
   const meta = Art.WEAPON_META[run.weapon];
   ui.src('hud-weapon', meta?.icon || '');
-  ui.text('hud-weapon-name', meta?.name || run.weapon);
+  ui.text('hud-weapon-name', t('weapon.' + run.weapon));
   ui.text('hud-coins', save.data.coins + run.coins);
   const b = run.boss;
   const fighting = !!b && (b.state === 'intro' || b.state === 'fight' || b.state === 'dead');
@@ -269,7 +316,7 @@ function frame(now) {
   }
   if (screen === 'game') updateHud();
   const frozen = screen === 'pause';
-  const preview = screen === 'home' || screen === 'shop' || screen === 'levels';
+  const preview = screen === 'home' || screen === 'shop' || screen === 'levels' || screen === 'lang';
   world.render(run, frozen ? 0 : Math.min(0.1, dt), preview, manual ? 1 : Math.min(1, acc / STEP));
 }
 
@@ -296,7 +343,7 @@ function expose() {
     },
     setTargetX(x) { if (run && Number.isFinite(x)) run.targetX = Math.max(-HERO.maxX, Math.min(HERO.maxX, x)); },
     upcoming: () => (run ? upcoming(run) : []),
-    resetSave() { save.reset(); soundButtons(); goHome(); },
+    resetSave() { save.reset(); applyLang(); soundButtons(); goHome(); },
     save: () => save.copy(),
     giveCoins(n) {
       save.data.coins = Math.max(0, save.data.coins + (n | 0));
@@ -313,6 +360,9 @@ function expose() {
 
 function boot() {
   save.load();
+  applyLang();
+  applyI18n(); // и экран загрузки уже на нужном языке
+  onLang(relabel);
   // даём браузеру показать экран загрузки, прежде чем строить модели
   setTimeout(load, 30);
 }

@@ -1,6 +1,6 @@
 // Забег по уровню: состояние и шаг логики (одинаковый для игры и тестов).
 import { HERO, RULES, ZOMBIE, WEAPON_ORDER } from './config.js';
-import { buildLevel, resolveFork } from './level.js';
+import { buildLevel, resolveFork, gateLabel } from './level.js';
 import { rand } from './rng.js';
 import * as world from './world.js';
 import * as audio from './audio.js';
@@ -11,6 +11,7 @@ import { shoot, updateShots, addZombie, updateZombies } from './combat.js';
 import { spawnBoss, engageBoss, updateBoss } from './boss.js';
 import { isDanger } from './risk.js';
 import { data } from './save.js';
+import { t } from '../i18n/index.js';
 
 const { Art } = world;
 let runSeq = 0;
@@ -54,9 +55,7 @@ function prepare(run) {
     world.reserve('pickup:' + id, () => Art.createWeaponPickup(id), 1);
     world.reserve('shot:' + id, () => Art.createProjectile(id), id === def.start ? 24 : 6);
   }
-  const gates = new Map();
-  for (const it of items) if (it.kind === 'gate') gates.set(gateKey(it), [it, (gates.get(gateKey(it))?.[1] || 0) + 1]);
-  for (const [key, [it, n]] of gates) world.reserve(key, gateMaker(it), n);
+  reserveGates(items);
   if (big) {
     const len = forks[0].len;
     world.reserve('barrier:' + len, () => Art.createBarrier(len), 2);
@@ -68,6 +67,26 @@ function prepare(run) {
   for (const r of ZONE_RADII) world.reserve('zone:' + r, () => Art.createDangerZone(r), 4);
   world.reserve(bossKey(def.theme, false), () => Art.createBoss(def.theme, false), 1);
   if (minis.length) world.reserve(bossKey(def.theme, true), () => Art.createBoss(def.theme, true), 1);
+}
+
+function reserveGates(items) {
+  const gates = new Map();
+  for (const it of items) if (it.kind === 'gate') gates.set(gateKey(it), [it, (gates.get(gateKey(it))?.[1] || 0) + 1]);
+  for (const [key, [it, n]] of gates) world.reserve(key, gateMaker(it), n);
+}
+
+// Смена языка посреди забега или на экране итога: ворота рисуются заново.
+export function relabelGates(run) {
+  for (const g of run.gates) world.release(g.h);
+  world.dropGates();
+  for (const it of [...run.L.items, ...run.gates]) if (it.kind === 'gate') it.label = gateLabel(it);
+  for (const g of run.gates) {
+    g.h = world.acquire(gateKey(g), gateMaker(g));
+    g.h.group.position.set(g.x, 0, -g.d);
+    if (g.used) { g.h.pop?.(); g.h.update?.(1); } // пройденные остаются разбитыми
+  }
+  reserveGates(run.L.items.slice(run.idx));
+  world.warm();
 }
 
 const signKey = (s, danger) => `sign:${s.weaponId}:${s.zombies}:${danger}`;
@@ -266,7 +285,7 @@ export function stepRun(run, dt, onResult, onEnd) {
     if (f < run.L.forks.length && f !== run.forkHint && run.L.forks[f].sides.length && run.L.forks[f].d - run.d < 38) {
       run.forkHint = f;
       audio.play('fork');
-      ui.toast('ВЫБЕРИ ПУТЬ!', 'epic', { seconds: 0.8, top: '19%' });
+      ui.toast(t('toast.choose'), 'epic', { seconds: 0.8, top: '19%' });
     }
   }
   materialize(run);

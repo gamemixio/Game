@@ -54,5 +54,5 @@ export function fpsFrame(now, gap) {
   }
   if (!n) return;
   const view = sorted.subarray(0, n).sort();
-  box.textContent = `${Math.round(1000 * n / sum)} fps · p95 ${view[Math.floor(n * 0.95)].toFixed(0)} · max ${worst.toFixed(0)} мс · ${info().render.calls} dc`;
+  box.textContent = `${Math.round(1000 * n / sum)} fps · p95 ${view[Math.floor(n * 0.95)].toFixed(0)} · max ${worst.toFixed(0)} ms · ${info().render.calls} dc`;
 }
