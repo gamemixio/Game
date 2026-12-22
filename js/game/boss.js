@@ -66,6 +66,27 @@ function attack(run, b) {
   }
 }
 
+function furyWave(run) {
+  const free = Math.floor(rand() * 3);
+  [-2.75, 0, 2.75].forEach((x, i) => { if (i !== free) zone(run, x, 1.45, 0, RULES.furyWarn); });
+}
+
+// Время вышло: мини-босс просто убегает, а после побега главного уровень не пройден.
+function escapeBoss(run) {
+  const b = run.boss;
+  clearZones(run);
+  if (b.mini) {
+    b.state = 'dead'; b.anim = 'walk'; b.st = 0.4;
+    ui.toast('БОСС УБЕЖАЛ!', 'bad');
+  } else {
+    b.anim = 'idle';
+    run.cause = 'fury';
+    run.over = 'lose';
+    run.endT = 1.6;
+    ui.toast('БОСС УБЕЖАЛ!', 'bad');
+  }
+}
+
 export function hitBoss(run, dmg, x) {
   const b = run.boss;
   if (!b || b.state !== 'fight' || run.over) return;
@@ -141,13 +162,16 @@ export function updateBoss(run, dt) {
     audio.play('enrage');
     ui.toast('БОСС ЗЛИТСЯ!', 'bad');
   }
-  // ярость: волны по всей арене, чтобы бой обязательно закончился
-  if (b.t > furyAt && (b.pulse -= dt) <= 0) {
-    b.pulse = RULES.furyEvery;
-    audio.play('slam');
-    world.burst(run.x, 0.5, run.d, 0xff4040, 24, 8, 0.3);
-    hurtHero(run, run.maxHp * RULES.furyDmg, 'fury');
+  // ярость: частые волны зон, один из трёх проходов всегда свободен
+  const escapeAt = b.mini ? RULES.miniEscapeAt : RULES.escapeAt;
+  if (b.t > furyAt && !b.fury) {
+    b.fury = true;
+    b.cd = 0;
+    clearZones(run);
+    audio.play('enrage');
+    ui.toast('БОСС УБЕГАЕТ! ДОБЕЙ!', 'bad');
   }
+  if (b.t > escapeAt) { escapeBoss(run); return; }
 
   if (b.attackT > 0 && (b.attackT -= dt) <= 0) b.anim = 'idle';
 
@@ -173,6 +197,7 @@ export function updateBoss(run, dt) {
     }
   }
   if (!run.zones.length && (b.cd -= dt) <= 0) {
+    if (b.fury) { b.cd = 0.1; furyWave(run); return; }
     b.cd = b.cfg.cd * (b.enraged ? 0.5 : 1) * 0.6;
     attack(run, b);
   }

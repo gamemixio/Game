@@ -1,6 +1,6 @@
 // Забег по уровню: состояние и шаг логики (одинаковый для игры и тестов).
 import { HERO, RULES, ZOMBIE } from './config.js';
-import { buildLevel } from './level.js';
+import { buildLevel, resolveFork } from './level.js';
 import { rand } from './rng.js';
 import * as world from './world.js';
 import * as audio from './audio.js';
@@ -56,8 +56,14 @@ function updateSigns(run) {
 function materialize(run) {
   const { items, forks } = run.L;
   const far = run.d + RULES.farHorizon;
-  while (run.forkIdx < forks.length && forks[run.forkIdx].d < far) {
+  while (run.forkIdx < forks.length && forks[run.forkIdx].d < far
+    // следующая развилка определяется только после оружия с предыдущей
+    && (!run.forkIdx || run.d > forks[run.forkIdx - 1].d + 37)) {
     const f = forks[run.forkIdx++];
+    const rest = items.splice(run.idx).concat(resolveFork(f, run));
+    rest.sort((p, q) => p.d - q.d);
+    for (const it of rest) items.push(it);
+    if (!f.len) continue;
     const bar = world.acquire('barrier:' + f.len, () => Art.createBarrier(f.len));
     const bo = bar.group || bar;
     bo.position.set(0, 0, -f.d);
@@ -100,7 +106,7 @@ function moveHero(run, dt) {
   // развилка
   let fork = null;
   for (const f of run.L.forks) {
-    if (run.d > f.d - 9 && run.d < f.d + f.len) { fork = f; break; }
+    if (f.len && run.d > f.d - 9 && run.d < f.d + f.len) { fork = f; break; }
   }
   if (fork) {
     const gap = RULES.barrierGap;
@@ -176,7 +182,7 @@ function collide(run, dt) {
   run.scenery.length = n;
 }
 
-export function stepRun(run, dt, onEnd) {
+export function stepRun(run, dt, onResult, onEnd) {
   if (run.ended) return;
   if (run.hitstop > 0) { run.hitstop -= dt; return; }
   if (run.over) {
@@ -204,7 +210,7 @@ export function stepRun(run, dt, onEnd) {
       engageBoss(run);
     }
     const f = run.L.forks.findIndex((q) => q.d > run.d);
-    if (f >= 0 && f !== run.forkHint && run.L.forks[f].d - run.d < 38) {
+    if (f >= 0 && f !== run.forkHint && run.L.forks[f].sides.length && run.L.forks[f].d - run.d < 38) {
       run.forkHint = f;
       audio.play('fork');
       ui.toast('ВЫБЕРИ ПУТЬ!', 'epic', { seconds: 0.8, top: '19%' });
@@ -217,6 +223,8 @@ export function stepRun(run, dt, onEnd) {
   updateZombies(run, dt);
   collide(run, dt);
   updateBoss(run, dt);
+  // итог сохраняется в тот же шаг, а не после финальной анимации
+  if (run.over && !run.recorded) { run.recorded = true; onResult(run.over); }
 }
 
 // Ближайшие объекты впереди (для тестов и ботов).

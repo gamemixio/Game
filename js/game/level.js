@@ -1,5 +1,6 @@
 // Строит список объектов уровня из сегментов config. d - дистанция от старта (z = -d).
-import { LEVELS, RULES } from './config.js';
+import { LEVELS, RULES, WEAPON_ORDER } from './config.js';
+import { sizeCrowd } from './risk.js';
 import { rand, range } from './rng.js';
 
 const LANE = 2.3;
@@ -73,17 +74,8 @@ export function buildLevel(n) {
       if (rand() < 0.4) items.push({ kind: 'orb', type: 'heart', x: range(-3, 3), d: d - 5 });
     } else if (type === 'fork') {
       d += 30; // чтобы щиты было видно заранее
-      const bigSide = rand() < 0.5 ? -1 : 1;
-      const fork = { kind: 'fork', d, len: FORK_LEN, sides: [] };
-      for (const [spec, side, big] of [[a, bigSide, true], [b, -bigSide, false]]) {
-        const [weaponId, count, tank = 0, fast = 0] = spec;
-        fork.sides.push({ x: side * LANE, side, weaponId, zombies: count, tank, fast, big });
-        crowd(items, count, fast, tank, side * 2.55, 1.6, d + 13, big ? 16 : 8, side);
-        items.push({ kind: 'weapon', id: weaponId, x: side * LANE, d: d + 36, lane: side });
-        items.push({ kind: 'orb', type: 'coin', x: side * LANE, d: d + 40 });
-        if (big) items.push({ kind: 'orb', type: 'coin', x: side * LANE, d: d + 42 });
-      }
-      fork.sides.sort((p, q) => p.side - q.side);
+      // оружие и число зомби станут известны позже (resolveFork), когда ясно, что в руках у героя
+      const fork = { kind: 'fork', d, len: FORK_LEN, big: a, small: b, bigSide: rand() < 0.5 ? -1 : 1, sides: [] };
       forks.push(fork);
       items.push(fork);
       d += FORK_LEN + 6;
@@ -98,4 +90,34 @@ export function buildLevel(n) {
   items.sort((p, q) => p.d - q.d);
   const length = Math.ceil(d + 8);
   return { def, n, items, forks, minis, length, stopD: length + RULES.arenaStop, bossD: length + RULES.arenaBoss };
+}
+
+// Малая сторона даёт оружие на ступень лучше нынешнего, большая - на две-три.
+// Возвращает новые объекты уровня.
+export function resolveFork(fork, run) {
+  const items = [];
+  const cur = WEAPON_ORDER.indexOf(run.weapon), top = WEAPON_ORDER.length - 1;
+  const [cost, step] = fork.big;
+  if (cur >= top - 1) {
+    // лучше оружия почти нет: вместо развилки пара честных бонусов
+    fork.len = 0;
+    ['hp:30', 'dmg:20'].forEach((spec, i) => items.push(
+      { kind: 'gate', x: i ? LANE : -LANE, d: fork.d + 4, width: 4.2, pair: true, ...parseGate(spec) }));
+    return items;
+  }
+  const d = fork.d;
+  const comps = [
+    { ...sizeCrowd(run, cost, fork.small + 4), big: true, weapon: cur + step, side: fork.bigSide },
+    { zombies: fork.small, tank: 0, fast: 0, big: false, weapon: cur + 1, side: -fork.bigSide },
+  ];
+  for (const { zombies, tank, fast, big, weapon, side } of comps) {
+    const weaponId = WEAPON_ORDER[Math.min(top, weapon)];
+    fork.sides.push({ x: side * LANE, side, weaponId, zombies, tank, fast, big });
+    crowd(items, zombies, fast, tank, side * 2.55, 1.6, d + 13, big ? 16 : 8, side);
+    items.push({ kind: 'weapon', id: weaponId, x: side * LANE, d: d + 36, lane: side });
+    items.push({ kind: 'orb', type: 'coin', x: side * LANE, d: d + 40 });
+    if (big) items.push({ kind: 'orb', type: 'coin', x: side * LANE, d: d + 42 });
+  }
+  fork.sides.sort((p, q) => p.side - q.side);
+  return items;
 }

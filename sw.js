@@ -1,5 +1,5 @@
 // Сервис-воркер: сначала сеть (чтобы доходили обновления), запас из кэша для игры без интернета.
-const CACHE = 'levelupper-v2';
+const CACHE = 'levelupper-v3';
 const FILES = [
   './',
   './assets/app-icon-192.png',

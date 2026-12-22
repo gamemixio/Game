@@ -19,7 +19,29 @@ function setScreen(name) {
   ui.show('boss-bar', false);
   if (name !== 'game') { ui.show('tutorial', false); ui.show('warning', false); ui.hideToast(); }
   if (name === 'game') requestWake(); else releaseWake();
+  if (name === 'game' && run) {
+    // после паузы возвращаем подсказку и полосу «БОСС!»
+    ui.show('tutorial', tutorialOn);
+    ui.show('warning', run.warnT > 0);
+  }
   if (document.activeElement?.blur) document.activeElement.blur();
+  syncHistory();
+}
+
+// Кнопка «Назад» Android: вне главного экрана в истории лежит одна «страховочная» запись.
+let guard = false, dropping = false;
+function syncHistory() {
+  if (dropping) return;
+  if (screen !== 'home' && !guard) { history.pushState({ lu: 1 }, ''); guard = true; }
+  else if (screen === 'home' && guard) { dropping = true; history.back(); }
+}
+function onBack() {
+  guard = false;
+  if (dropping) { dropping = false; syncHistory(); return; }
+  if (screen === 'game') setPaused(true);
+  else if (screen === 'pause') setPaused(false);
+  else if (screen !== 'home') goHome();
+  syncHistory();
 }
 
 async function requestWake() {
@@ -59,6 +81,7 @@ function startLevel(n) {
   dragged = 0;
   setScreen('game');
   ui.show('tutorial', tutorialOn);
+  ui.show('warning', false);
   audio.playMusic('run', LEVELS[level - 1].theme);
   ui.toast(`УРОВЕНЬ ${level}: ${(Art.THEMES[LEVELS[level - 1].theme]?.name || '').toUpperCase()}`, 'epic');
   updateHud();
@@ -67,53 +90,59 @@ function startLevel(n) {
 const TIPS = {
   zombie: ['Если сил мало — выбирай путь, где меньше зомби.', 'Стреляй по толпе и собирай синие ворота!'],
   boss: ['Убегай из красных кругов!', 'Возьми оружие посильнее — босс упадёт быстрее.'],
-  fury: ['Босс разозлился! Нужно оружие сильнее или прокачка в мастерской.'],
+  fury: ['Босс убежал! Нужно оружие сильнее или прокачка в мастерской.'],
   gate: ['Красные ворота отнимают силы — обходи их!'],
   skull: ['Фиолетовые черепа опасны — объезжай их!'],
 };
 
-function onEnd(result) {
+// Награды и прогресс - в момент гибели босса или героя.
+function onResult(result) {
   const s = save.data;
   if (result === 'win') {
     const ratio = run.hp / run.maxHp;
-    const stars = 1 + (ratio >= RULES.stars[1]) + (ratio >= RULES.stars[2]);
-    const got = run.coins + RULES.winBonus(level);
-    s.coins += got;
-    s.stars[level - 1] = Math.max(s.stars[level - 1], stars);
+    run.stars = 1 + (ratio >= RULES.stars[1]) + (ratio >= RULES.stars[2]);
+    run.reward = run.coins + RULES.winBonus(level);
+    s.stars[level - 1] = Math.max(s.stars[level - 1], run.stars);
     s.unlocked = Math.min(LEVELS.length, Math.max(s.unlocked, level + 1));
-    run.coins = 0;
-    save.persist();
+  } else {
+    run.reward = run.coins + RULES.loseBonus(level, Math.min(1, run.d / run.L.stopD));
+  }
+  s.coins += run.reward;
+  run.coins = 0;
+  save.persist();
+}
+
+// Экран итога - после финальной анимации.
+function onEnd(result) {
+  const s = save.data;
+  if (result === 'win') {
     ui.text('win-title', level === LEVELS.length ? 'ТЫ ЧЕМПИОН!' : 'ПОБЕДА!');
-    ui.text('win-coins', got);
+    ui.text('win-coins', run.reward);
     setScreen('win');
     audio.playMusic('win');
-    if (level === LEVELS.length) ui.toast('ВСЕ БОССЫ ПОБЕЖДЕНЫ!', 'epic');
     const els = document.querySelectorAll('#win-stars .star');
     els.forEach((e) => e.classList.remove('on'));
-    const shown = run.id;
+    const shown = run.id, stars = run.stars;
     els.forEach((e, i) => {
       if (i < stars) setTimeout(() => {
         if (run.id === shown && screen === 'win') { e.classList.add('on'); audio.play('star'); }
       }, 350 + i * 380);
     });
   } else {
-    const got = run.coins + RULES.loseBonus(level, Math.min(1, run.d / run.L.stopD));
-    s.coins += got;
-    run.coins = 0;
-    save.persist();
     const tips = TIPS[run.cause] || TIPS.zombie;
     let tip = tips[Math.floor(Math.random() * tips.length)];
     const canBuy = Object.keys(SHOP).some((k) => s.upgrades[k] < SHOP[k].max && s.coins >= SHOP[k].prices[s.upgrades[k]]);
-    if (canBuy && Math.random() < 0.5) tip = 'Загляни в мастерскую — стань сильнее!';
+    if (canBuy) tip = 'Загляни в мастерскую — стань сильнее!';
     ui.text('lose-tip', tip);
-    ui.text('lose-coins', got);
+    ui.text('lose-coins', run.reward);
     setScreen('lose');
     audio.playMusic('lose');
   }
 }
 
 function setPaused(on) {
-  if (on && screen === 'game') setScreen('pause');
+  // во время финала пауза отключена: бой уже решён
+  if (on && screen === 'game' && !run.over) setScreen('pause');
   else if (!on && screen === 'pause') { setScreen('game'); acc = 0; audio.resume(); }
 }
 
@@ -213,7 +242,7 @@ function updateHud() {
 // Один кусок логики (вызывается и из цикла, и из тестов).
 function step(dt) {
   if (screen !== 'game' || !run) return;
-  stepRun(run, dt, onEnd);
+  stepRun(run, dt, onResult, onEnd);
   if (tutorialOn && (dragged > 2 || Math.abs(run.x) > 1.2 || run.t > 9)) { tutorialOn = false; ui.show('tutorial', false); }
 }
 
@@ -285,6 +314,7 @@ function boot() {
     else { audio.resume(); if (screen === 'game') requestWake(); }
     last = performance.now();
   });
+  addEventListener('popstate', onBack);
   expose();
   goHome();
   requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });

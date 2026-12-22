@@ -1,0 +1,148 @@
+// Общие помощники тестов: статический сервер (игра из подпапки /Game/), браузер, боты.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { chromium, devices } = require('playwright');
+
+const ROOT = path.resolve(__dirname, '..');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+
+function serve() {
+  const misses = [];
+  const srv = http.createServer((req, res) => {
+    const url = decodeURIComponent(req.url.split('?')[0]);
+    let file = url.startsWith('/Game/') ? path.join(ROOT, url.slice(6)) : null;
+    if (file && url.endsWith('/')) file = path.join(file, 'index.html');
+    if (!file || !file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      misses.push(url); res.writeHead(404); res.end('nope'); return;
+    }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok({
+    srv, misses, port: srv.address().port, url: `http://localhost:${srv.address().port}/Game/`,
+    close: () => new Promise((r) => { srv.closeAllConnections(); srv.close(r); }),
+  })));
+}
+
+const launch = () => chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const PIXEL = { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 };
+
+// Открывает игру в новом контексте; собирает ошибки и внешние запросы.
+async function open(browser, server, { ctx = {}, init, save, sw = false, seed } = {}) {
+  const context = await browser.newContext({ ...PIXEL, serviceWorkers: sw ? 'allow' : 'block', ...ctx });
+  if (save !== undefined) await context.addInitScript((s) => {
+    if (!sessionStorage.getItem('__seeded')) { localStorage.setItem('levelupper.save.v1', s); sessionStorage.setItem('__seeded', '1'); }
+  }, typeof save === 'string' ? save : JSON.stringify(save));
+  if (init) await context.addInitScript(init);
+  const page = await context.newPage();
+  // у кнопок бесконечный «пульс» — Playwright не дождётся стабильности
+  const click = page.click.bind(page);
+  page.click = (s, o) => click(s, { force: true, ...o });
+  const errors = [], external = [];
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  page.on('request', (r) => { const u = r.url(); if (!u.startsWith(server.url.replace('/Game/', '')) && !u.startsWith('data:') && !u.startsWith('blob:')) external.push(u); });
+  await page.goto(server.url);
+  await page.waitForFunction(() => window.__game && window.__game.state().screen === 'home', null, { timeout: 60000 });
+  await page.evaluate(BOT);
+  if (seed) await page.evaluate((s) => __game.seed(s), seed);
+  return { context, page, errors, external, close: () => context.close() };
+}
+
+// Бот живёт в странице. Политики: smart (side: big|small|sign), idle, worst.
+const BOT = `(() => {
+  const g = window.__game;
+  const log = g.audio.log;
+  window.__snd = [];
+  log.push = function (n) { window.__snd.push(n); return Array.prototype.push.call(this, n); };
+  const mem = { fork: null };
+  function decide(o) {
+    const s = g.state(), up = g.upcoming(), hz = s.z;
+    const ahead = (u) => hz - u.z;
+    const zones = up.filter((u) => u.type === 'danger');
+    const worst = o.policy === 'worst';
+    if (zones.length) {
+      let best = s.x, bc = 1e9;
+      for (let x = -3.9; x <= 3.91; x += 0.2) {
+        let c = Math.abs(x - s.x) * 0.1;
+        for (const z of zones) {
+          const hit = Math.abs(x - z.x) < z.radius + 0.35;
+          if (hit) c += worst ? -10 : 5 + 20 * Math.min(1, z.t / z.warn);
+        }
+        if (c < bc) { bc = c; best = x; }
+      }
+      return best;
+    }
+    if (o.policy === 'idle') return null;
+    const forks = up.filter((u) => u.type === 'fork' && ahead(u) < 30);
+    if (forks.length === 2) {
+      const d = hz - ahead(forks[0]);
+      if (!mem.fork || Math.abs(mem.fork.z - forks[0].z) > 1) {
+        const big = forks[0].zombies > forks[1].zombies ? forks[0] : forks[1];
+        const small = big === forks[0] ? forks[1] : forks[0];
+        let pick = o.side === 'small' ? small : o.side === 'sign' ? (big.danger ? small : big) : big;
+        if (worst) pick = big;
+        mem.fork = { z: forks[0].z, x: pick.x, end: forks[0].z - 44 };
+      }
+    }
+    if (mem.fork && hz > mem.fork.end && hz - mem.fork.z < 12) return mem.fork.x;
+    const gates = up.filter((u) => u.type === 'gate' && ahead(u) < 14 && ahead(u) > 0);
+    if (gates.length) {
+      const z = gates[0].z, pair = gates.filter((u) => u.z === z);
+      const pick = pair.find((u) => u.good !== worst) || pair[0];
+      return pick.x;
+    }
+    const orbs = up.filter((u) => u.type === 'orb' && ahead(u) > 0.2 && ahead(u) < 12);
+    const want = orbs.find((u) => (worst ? !u.good : u.good));
+    let x = want ? want.x : s.x;
+    if (!worst) for (const b of orbs.filter((u) => !u.good && ahead(u) < 6)) if (Math.abs(x - b.x) < 1.2) x = b.x + (b.x > 0 ? -1.6 : 1.6);
+    return x;
+  }
+  window.__bot = {
+    decide,
+    reset() { mem.fork = null; },
+    // прогон уровня только логикой
+    run(o) {
+      g.manual(true); if (o.seed) g.seed(o.seed); mem.fork = null; window.__snd.length = 0;
+      g.start(o.level);
+      let t = 0, maxZ = 0, bossT = 0, fury = false;
+      const first = window.__snd.length;
+      while (t < 400) {
+        const s = g.state();
+        if (s.screen !== 'game') break;
+        const x = decide(o);
+        if (x !== null) g.setTargetX(x);
+        g.step(0.1); t += 0.1;
+        const b = g.state().boss;
+        if (b && !b.mini) bossT = Math.max(bossT, b.time);
+        maxZ = Math.max(maxZ, g.state().zombiesAlive);
+        if (o.until && o.until(g.state())) break;
+      }
+      const s = g.state();
+      return { screen: s.screen, t: Math.round(t), hp: Math.round(s.hp), maxHp: s.maxHp, lvl: s.heroLevel, weapon: s.weapon,
+        progress: s.progress, bossT: Math.round(bossT), maxZ, coins: s.coins, snd: [...new Set(window.__snd)] };
+    },
+  };
+})()`;
+
+// Настоящие касания через CDP.
+async function touch(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p) => ({ x: p[0], y: p[1], id: p[2] ?? 1 })) });
+  return {
+    cdp,
+    start: (...pts) => send('touchStart', pts),
+    move: (...pts) => send('touchMove', pts),
+    end: (...pts) => send('touchEnd', pts),
+    cancel: () => send('touchCancel', []),
+    async tap(sel) {
+      const b = await page.locator(sel).boundingBox();
+      const x = b.x + b.width / 2, y = b.y + b.height / 2;
+      await send('touchStart', [[x, y]]); await send('touchEnd', []);
+    },
+  };
+}
+
+module.exports = { serve, launch, open, touch, BOT, PIXEL, ROOT };

@@ -3,21 +3,29 @@ export const keys = { left: false, right: false };
 const WORLD_PER_SCREEN = 11.5;
 
 export function initInput({ onDrag, onPrimary, onPause, onGesture }) {
-  let id = null, lastX = 0;
+  // все лежащие на экране пальцы: ведёт первый, остальные ждут своей очереди
+  const fingers = new Map();
+  let id = null;
   const unlock = () => onGesture();
   addEventListener('pointerdown', (e) => {
     unlock();
     if (e.target.closest && e.target.closest('button, #screen-levels, #screen-shop')) return;
-    id = e.pointerId; lastX = e.clientX;
+    if (e.isPrimary) { fingers.clear(); id = null; } // других касаний нет: забыть потерянные
+    fingers.set(e.pointerId, e.clientX);
+    if (id === null) id = e.pointerId;
   }, { passive: true });
   addEventListener('pointermove', (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    const dx = e.clientX - fingers.get(e.pointerId);
+    fingers.set(e.pointerId, e.clientX);
     if (e.pointerId !== id) return;
-    const dx = e.clientX - lastX;
-    lastX = e.clientX;
     const w = Math.max(280, Math.min(innerWidth, innerHeight * 0.65));
     onDrag(dx / w * WORLD_PER_SCREEN);
   }, { passive: true });
-  const up = (e) => { if (e.pointerId === id) id = null; };
+  const up = (e) => {
+    fingers.delete(e.pointerId);
+    if (e.pointerId === id) id = fingers.size ? fingers.keys().next().value : null;
+  };
   addEventListener('pointerup', up, { passive: true });
   addEventListener('pointercancel', up, { passive: true });
   addEventListener('pointerup', unlock, { passive: true });
@@ -36,5 +44,5 @@ export function initInput({ onDrag, onPrimary, onPause, onGesture }) {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
   });
-  addEventListener('blur', () => { keys.left = keys.right = false; id = null; });
+  addEventListener('blur', () => { keys.left = keys.right = false; fingers.clear(); id = null; });
 }

@@ -4,8 +4,8 @@ import { WEAPONS, HERO, SHOP, ZOMBIE, RULES } from './config.js';
 // Сколько секунд огня оружие "успевает вложить" в набегающую толпу
 // (измерено прогонами: у взрыва и пробивания эффект намного выше).
 const CROWD_SECONDS = {
-  stone: 1.7, spear: 2.4, bow: 1.9, crossbow: 3.1, blunderbuss: 2.4,
-  minigun: 2.7, rocket: 7.5, laser: 6, plasma: 4.5,
+  stone: 1.7, spear: 3, bow: 1.7, crossbow: 7.2, blunderbuss: 2,
+  minigun: 2.9, rocket: 8.5, laser: 11, plasma: 8,
 };
 
 export function crowdLoss(run, side, upgrades) {
@@ -21,3 +21,23 @@ export function crowdLoss(run, side, upgrades) {
 }
 
 export const isDanger = (run, side, upgrades) => crowdLoss(run, side, upgrades) > run.hp * RULES.dangerShare;
+
+// Сколько зомби поставить на большую сторону, чтобы без прокачки она отнимала
+// примерно долю cost здоровья: сначала растёт число, потом часть становится здоровяками.
+export function sizeCrowd(run, cost, min) {
+  const target = (HERO.hp + HERO.hpPerLevel * (run.heroLevel - 1)) * cost;
+  const none = { damage: 0, rate: 0 };
+  const tankShare = run.L.def.tanks || 0;
+  const make = (n, tank) => ({ zombies: n, tank, fast: run.L.def.fast && n > 9 ? Math.floor(n / 9) : 0 });
+  let best = null, miss = Infinity, loss = 0;
+  const consider = (c) => {
+    loss = crowdLoss(run, c, none);
+    if (Math.abs(loss - target) <= miss) { best = c; miss = Math.abs(loss - target); }
+  };
+  for (let n = min; n <= RULES.crowdMax && loss < target; n++) consider(make(n, Math.floor(n * tankShare)));
+  if (loss < target) {
+    const n = Math.max(min, RULES.crowdMax);
+    for (let tank = Math.floor(n * tankShare) + 1; loss < target && tank <= Math.floor(n * RULES.tankCap); tank++) consider(make(n, tank));
+  }
+  return best;
+}
