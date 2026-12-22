@@ -8,13 +8,13 @@ const ROOT = path.resolve(__dirname, '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 
-function serve() {
+function serve(root = ROOT) {
   const misses = [];
   const srv = http.createServer((req, res) => {
     const url = decodeURIComponent(req.url.split('?')[0]);
-    let file = url.startsWith('/Game/') ? path.join(ROOT, url.slice(6)) : null;
+    let file = url.startsWith('/Game/') ? path.join(root, url.slice(6)) : null;
     if (file && url.endsWith('/')) file = path.join(file, 'index.html');
-    if (!file || !file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    if (!file || !file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       misses.push(url); res.writeHead(404); res.end('nope'); return;
     }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
@@ -145,4 +145,19 @@ async function touch(page) {
   };
 }
 
-module.exports = { serve, launch, open, touch, BOT, PIXEL, ROOT };
+// Управляемые кадры и счётчики ресурсов видеокарты.
+const FAKE_RAF = `(() => {
+  const native = window.requestAnimationFrame.bind(window);
+  const q = [];
+  window.__fake = false;
+  window.requestAnimationFrame = (cb) => (window.__fake ? q.push(cb) : native(cb));
+  window.__tick = (now) => { for (const cb of q.splice(0)) cb(now); };
+  window.__gl = { programs: 0, textures: 0, buffers: 0 };
+  const P = WebGL2RenderingContext.prototype;
+  for (const [fn, key] of [['createProgram', 'programs'], ['createTexture', 'textures'], ['createBuffer', 'buffers']]) {
+    const orig = P[fn];
+    P[fn] = function (...a) { window.__gl[key]++; return orig.apply(this, a); };
+  }
+})()`;
+
+module.exports = { serve, launch, open, touch, BOT, FAKE_RAF, PIXEL, ROOT };

@@ -11,7 +11,7 @@ const { Art } = world;
 export function spawnBoss(run, mini, d) {
   const def = run.L.def;
   const cfg = mini ? def.mini : def.boss;
-  const h = world.spawnOnce(() => Art.createBoss(def.theme, mini));
+  const h = world.acquire(`boss:${def.theme}:${mini ? 1 : 0}`, () => Art.createBoss(def.theme, mini));
   run.boss = {
     mini, cfg, h, d, x: 0, hp: cfg.hp, maxHp: cfg.hp, r: mini ? 1.5 : 2.1,
     state: 'wait', anim: 'idle', t: 0, budget: 0, st: 0, cd: 1, enraged: false, pulse: 0, attackT: 0,
@@ -179,7 +179,7 @@ export function updateBoss(run, dt) {
     const z = run.zones[i];
     if (z.delay > 0) { z.delay -= dt; continue; }
     if (!z.h) {
-      if (z.aimed) z.x = run.x;
+      if (z.aimed) z.x = z.px = run.x; // наведение - прыжок, не размазываем
       z.h = world.acquire('zone:' + z.r, () => Art.createDangerZone(z.r));
       audio.play('warn');
       if (b.attackT <= 0) b.anim = 'windup';

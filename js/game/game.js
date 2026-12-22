@@ -1,5 +1,5 @@
 // Забег по уровню: состояние и шаг логики (одинаковый для игры и тестов).
-import { HERO, RULES, ZOMBIE } from './config.js';
+import { HERO, RULES, ZOMBIE, WEAPON_ORDER } from './config.js';
 import { buildLevel, resolveFork } from './level.js';
 import { rand } from './rng.js';
 import * as world from './world.js';
@@ -28,16 +28,57 @@ export function createRun(level) {
     idx: 0, forkIdx: 0, side: 0, forkHint: -1,
     zombies: [], orbs: [], gates: [], pickups: [], shots: [], zones: [], scenery: [], boss: null,
   };
+  prepare(run);
   materialize(run);
+  world.warm();
   return run;
 }
 
+const gateKey = (it) => `gate:${it.good}|${it.label}|${it.icon}|${it.width}`;
+const gateMaker = (it) => () => Art.createGate({ good: it.good, label: it.label, icon: it.icon, width: it.width });
+const bossKey = (theme, mini) => `boss:${theme}:${mini ? 1 : 0}`;
+const ZONE_RADII = [1.1, 1.2, 1.3, 1.4, 1.45, 1.5, 1.6, 2.4];
+
+// Запас моделей на весь уровень: всё тяжёлое строится до старта, а не на бегу.
+function prepare(run) {
+  const { items, def, forks, minis } = run.L;
+  const big = forks.length > 0;
+  world.reserve('zombie:normal', () => Art.createZombie('normal'), big ? 40 : 14);
+  if (def.tanks || items.some((i) => i.type === 'tank')) world.reserve('zombie:tank', () => Art.createZombie('tank'), big ? 14 : 4);
+  if (def.fast || items.some((i) => i.type === 'fast')) world.reserve('zombie:fast', () => Art.createZombie('fast'), 8);
+  for (const [type, n] of [['xp', 20], ['coin', 10], ['heart', 3], ['bad', 10]]) {
+    world.reserve('orb:' + type, () => Art.createOrb(type), n);
+  }
+  // оружие с развилок заранее неизвестно: готовим всё от начального и лучше
+  for (const id of WEAPON_ORDER.slice(WEAPON_ORDER.indexOf(def.start))) {
+    world.reserve('pickup:' + id, () => Art.createWeaponPickup(id), 1);
+    world.reserve('shot:' + id, () => Art.createProjectile(id), id === def.start ? 24 : 6);
+  }
+  const gates = new Map();
+  for (const it of items) if (it.kind === 'gate') gates.set(gateKey(it), [it, (gates.get(gateKey(it))?.[1] || 0) + 1]);
+  for (const [key, [it, n]] of gates) world.reserve(key, gateMaker(it), n);
+  if (big) {
+    const len = forks[0].len;
+    world.reserve('barrier:' + len, () => Art.createBarrier(len), 2);
+    for (const danger of [false, true]) {
+      const s = { weaponId: 'stone', zombies: 0 };
+      world.reserve(signKey(s, danger), signMaker(s, danger), 1);
+    }
+  }
+  for (const r of ZONE_RADII) world.reserve('zone:' + r, () => Art.createDangerZone(r), 4);
+  world.reserve(bossKey(def.theme, false), () => Art.createBoss(def.theme, false), 1);
+  if (minis.length) world.reserve(bossKey(def.theme, true), () => Art.createBoss(def.theme, true), 1);
+}
+
+const signKey = (s, danger) => `sign:${s.weaponId}:${s.zombies}:${danger}`;
+const signMaker = (s, danger) => () => Art.createForkSign({ weaponId: s.weaponId, zombies: s.zombies, danger, width: 4.2 });
+
 function makeSign(s, d, danger) {
-  const sign = world.acquire(`sign:${s.weaponId}:${s.zombies}:${danger}`,
-    () => Art.createForkSign({ weaponId: s.weaponId, zombies: s.zombies, danger, width: 4.2 }));
+  const sign = world.acquire(signKey(s, danger), signMaker(s, danger));
   sign.group.position.set(s.x, 0, -d);
   // щит не тонет в тумане: развилку видно заранее
   sign.group.traverse((o) => { if (o.material?.map) o.material.fog = false; });
+  world.upload(sign);
   return sign;
 }
 
@@ -82,7 +123,7 @@ function materialize(run) {
       const h = world.acquire('orb:' + it.type, () => Art.createOrb(it.type));
       run.orbs.push({ type: it.type, x: it.x, d: it.d, pulled: false, h });
     } else if (it.kind === 'gate') {
-      const h = world.spawnOnce(() => Art.createGate({ good: it.good, label: it.label, icon: it.icon, width: it.width }));
+      const h = world.acquire(gateKey(it), gateMaker(it));
       h.group.position.set(it.x, 0, -it.d);
       run.gates.push({ ...it, done: false, h });
     } else if (it.kind === 'weapon') {
@@ -182,7 +223,18 @@ function collide(run, dt) {
   run.scenery.length = n;
 }
 
+// Положения до шага: отрисовка плавно ведёт объекты от них к новым.
+function remember(run) {
+  run.px = run.x; run.pd = run.d;
+  for (const z of run.zombies) { z.px = z.x; z.pd = z.d; }
+  for (const o of run.orbs) { o.px = o.x; o.pd = o.d; }
+  for (const p of run.shots) { p.px = p.x; p.pd = p.d; }
+  for (const z of run.zones) { z.px = z.x; z.pt = z.t; }
+  if (run.boss) run.boss.px = run.boss.x;
+}
+
 export function stepRun(run, dt, onResult, onEnd) {
+  remember(run);
   if (run.ended) return;
   if (run.hitstop > 0) { run.hitstop -= dt; return; }
   if (run.over) {
@@ -209,8 +261,9 @@ export function stepRun(run, dt, onResult, onEnd) {
       if (!run.boss) spawnBoss(run, false, run.L.bossD);
       engageBoss(run);
     }
-    const f = run.L.forks.findIndex((q) => q.d > run.d);
-    if (f >= 0 && f !== run.forkHint && run.L.forks[f].sides.length && run.L.forks[f].d - run.d < 38) {
+    let f = 0;
+    while (f < run.L.forks.length && run.L.forks[f].d <= run.d) f++;
+    if (f < run.L.forks.length && f !== run.forkHint && run.L.forks[f].sides.length && run.L.forks[f].d - run.d < 38) {
       run.forkHint = f;
       audio.play('fork');
       ui.toast('ВЫБЕРИ ПУТЬ!', 'epic', { seconds: 0.8, top: '19%' });

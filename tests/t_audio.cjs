@@ -4,7 +4,7 @@ const TAP = () => {
   const orig = AudioNode.prototype.connect;
   window.__a = { peak: 0, sum: 0, n: 0, clip: 0, ctx: null, freqs: [] };
   AudioNode.prototype.connect = function (dst, ...r) {
-    if (dst === this.context.destination) {
+    if (dst === this.context.destination && !(this.context instanceof OfflineAudioContext)) {
       const sp = this.context.createScriptProcessor(2048, 1, 1);
       sp.onaudioprocess = (e) => { const a = window.__a; for (const v of e.inputBuffer.getChannelData(0)) { const m = Math.abs(v); if (m > a.peak) a.peak = m; if (m >= 0.999) a.clip++; a.sum += v * v; a.n++; } };
       orig.call(this, sp); orig.call(sp, dst); window.__a.ctx = this.context;
@@ -24,6 +24,36 @@ const measure = (page, ms) => page.evaluate(async (ms) => {
   return { peak: a.peak, rms: Math.sqrt(a.sum / (a.n || 1)), clip: a.clip, n: a.n, state: a.ctx?.state };
 }, ms);
 const SFX = 'shot_stone shot_spear shot_bow shot_crossbow shot_blunderbuss shot_minigun shot_rocket shot_laser shot_plasma boom hit pop orb coin heart bad_orb gate_good gate_bad weapon levelup era hurt fork boss_appear warn slam enrage boss_die star buy deny click'.split(' ');
+
+// Тот же audio.js (свежая копия на каждый замер), но часы и звуковая карта - поддельные.
+async function renderOffline(all) {
+  const Real = window.AudioContext, interval = window.setInterval, random = Math.random;
+  let seed = 1, serial = 0;
+  Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const render = async (names, music) => {
+    const ctx = new OfflineAudioContext(1, 44100 * 13, 44100);
+    let now = 10, schedule = null;
+    Object.defineProperty(ctx, 'state', { get: () => 'running' });
+    Object.defineProperty(ctx, 'currentTime', { get: () => now });
+    window.AudioContext = function () { return ctx; };
+    window.setInterval = (fn) => { schedule = fn; return 0; };
+    const A = await import('./js/game/audio.js?offline=' + ++serial);
+    A.unlock();
+    names.forEach((n) => A.play(n));
+    if (music) { A.playMusic('boss'); for (; now < 11.5; now += 0.03) schedule(); }
+    const data = (await ctx.startRendering()).getChannelData(0);
+    let peak = 0, clip = 0;
+    for (const v of data) { const m = Math.abs(v); if (m > peak) peak = m; if (m >= 0.999) clip++; }
+    return { peak, clip };
+  };
+  try {
+    const res = {};
+    for (const n of all) res[n] = (await render([n])).peak;
+    return { res, worst: await render(all, true) };
+  } finally {
+    window.AudioContext = Real; window.setInterval = interval; Math.random = random;
+  }
+}
 
 module.exports = [
   ['в логе есть звук на каждое событие игры', async ({ open }) => {
@@ -56,19 +86,12 @@ module.exports = [
     await page.waitForTimeout(1500);
     const quiet = await measure(page, 500);
     assert(quiet.peak < 0.005, 'после выключения музыки тихо ' + quiet.peak);
-    const res = {};
-    for (const n of SFX) {
-      await page.evaluate((n) => import('./js/game/audio.js').then((A) => A.play(n)), n);
-      const r = await measure(page, 450);
-      res[n] = r.peak;
-      await page.waitForTimeout(n === 'boss_die' || n === 'boss_appear' ? 1200 : 300);
-    }
+    // эффекты считаются в OfflineAudioContext: результат не зависит от нагрузки машины
+    const { res, worst } = await page.evaluate(renderOffline, SFX);
     const silent = Object.entries(res).filter(([, p]) => p < 0.01).map(([n]) => n);
     const loud = Object.entries(res).filter(([, p]) => p >= 0.99).map(([n]) => n);
     assert.deepStrictEqual([silent, loud], [[], []]);
-    await page.evaluate((all) => import('./js/game/audio.js').then((A) => { A.setMusic(true); all.forEach((n) => A.play(n)); }), SFX);
-    const worst = await measure(page, 1500);
-    assert(!worst.clip && worst.peak < 0.999, 'всё сразу ' + JSON.stringify(worst));
+    assert(!worst.clip && worst.peak < 0.999 && worst.peak > 0.01, 'всё сразу ' + JSON.stringify(worst));
     return `музыка rms=${m.rms.toFixed(3)} peak=${m.peak.toFixed(2)}; всё сразу peak=${worst.peak.toFixed(2)}`;
   }],
   ['раздельные выключатели: музыка и звуки, состояние сохраняется', async ({ open }) => {

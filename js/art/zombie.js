@@ -5,7 +5,7 @@ import { cached, merge, ball, rbox, box, cyl, cone, cap, torus, part, gradientMa
 const EYE = '#241c3d', WHITE = '#ffffff';
 // limb: 0 тело, 1 нога Л, 2 нога П, 3 рука Л, 4 рука П, 5 голова, 6 тень
 // Тень вшита в геометрию (цвет RGBA), поэтому зомби = 1 draw call.
-const limb = (g, id) => { g.setAttribute('aLimb', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(id), 1)); return g; };
+const limb = (p, id) => { p.limb = id; return p; };
 
 const SHIRTS = { normal: ['#4f8fe8', '#e86a4f', '#9b6fe0'], fast: ['#ff9d2e'], tank: ['#7a5bb5', '#5a6fa8'] };
 
@@ -16,11 +16,6 @@ function build(kind, variant) {
   const tank = kind === 'tank', fast = kind === 'fast';
   const w = tank ? 1.45 : fast ? 0.82 : 1;
   const out = [];
-  const rgba = g => { // добавить альфу = 1
-    const c = g.attributes.color.array, n = c.length / 3, a = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) a.set([c[i * 3], c[i * 3 + 1], c[i * 3 + 2], 1], i * 4);
-    g.setAttribute('color', new THREE.BufferAttribute(a, 4)); return g;
-  };
   const add = (id, ...gs) => gs.forEach(g => out.push(limb(g, id)));
 
   for (const [id, s] of [[1, 1], [2, -1]]) add(id,
@@ -55,9 +50,8 @@ function build(kind, variant) {
     ball(0.14, '#ff9fc0', [-0.07, hy + 0.34, -0.02], undefined, undefined, 10), ball(0.14, '#ff9fc0', [0.09, hy + 0.33, -0.02], undefined, undefined, 10), ball(0.1, '#ff8ab2', [0, hy + 0.39, 0.06], undefined, undefined, 8));
   else add(5,
     cone(0.07, 0.24, '#3f6b2c', [0, hy + 0.4, 0], [0, 0, 0.3], 6), cone(0.065, 0.2, '#3f6b2c', [-0.12, hy + 0.36, 0], [0, 0, 0.8], 6), cone(0.06, 0.18, '#3f6b2c', [0.12, hy + 0.36, 0.02], [0.2, 0, -0.7], 6));
-  out.forEach(rgba);
-  out.push(limb(blob(tank ? 0.68 : fast ? 0.5 : 0.52), 6));
-  return merge(out);
+  out.push(limb(part(blob(tank ? 0.68 : fast ? 0.5 : 0.52), null), 6));
+  return merge(out, false, true);
 }
 
 // мягкий кружок-тень: центр и два кольца с убывающей прозрачностью
@@ -117,10 +111,13 @@ function material() {
 }
 
 // Пул материалов: удалённые из сцены зомби не копят новые программы
+const zombieGeo = (kind, variant) => cached(`zombie${kind}${variant}`, () => withDetail(kind === 'tank' ? 0.64 : 0.7, () => build(kind, variant)));
+// Заранее построить все варианты (для прогрева)
+export const zombieGeometries = () => Object.keys(SHIRTS).flatMap(k => SHIRTS[k].map((_, v) => zombieGeo(k, v)));
+
 export function createZombie(kind = 'normal') {
   if (!SHIRTS[kind]) kind = 'normal';
-  const variant = Math.random() * SHIRTS[kind].length | 0;
-  const geo = cached(`zombie${kind}${variant}`, () => withDetail(kind === 'tank' ? 0.64 : 0.7, () => build(kind, variant)));
+  const geo = zombieGeo(kind, Math.random() * SHIRTS[kind].length | 0);
   const { m, u } = material();
   const group = new THREE.Group();
   const mesh = new THREE.Mesh(geo, m); group.add(mesh);

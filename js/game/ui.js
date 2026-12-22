@@ -2,16 +2,19 @@
 const $ = (id) => document.getElementById(id);
 const SCREENS = ['loading', 'home', 'levels', 'shop', 'pause', 'win', 'lose'];
 const cache = new Map();
+// отдельно тексты и картинки: ключи не склеиваются из строк каждый кадр
+const texts = new Map(), images = new Map();
 
 export function el(id) { return $(id); }
-function set(id, key, value, apply) {
-  const k = id + key;
-  if (cache.get(k) === value) return;
-  cache.set(k, value);
+function set(map, id, value, apply) {
+  if (map.get(id) === value) return;
+  map.set(id, value);
   const e = $(id);
   if (e) apply(e, value);
 }
-export const text = (id, v) => set(id, 't', String(v), (e, x) => { e.textContent = x; });
+const setText = (e, x) => { e.textContent = x; };
+const setImage = (e, x) => { const img = e.tagName === 'IMG' ? e : e.querySelector('img'); if (img) img.src = x; };
+export const text = (id, v) => set(texts, id, v, setText);
 export const width = (selector, ratio) => {
   const v = Math.round(Math.max(0, Math.min(1, ratio)) * 200) / 2;
   if (cache.get(selector) === v) return;
@@ -20,10 +23,7 @@ export const width = (selector, ratio) => {
   if (e) e.style.width = v + '%';
 };
 export const show = (id, on) => { const e = $(id); if (e) e.classList.toggle('hidden', !on); };
-export const src = (id, v) => set(id, 's', v, (e, x) => {
-  const img = e.tagName === 'IMG' ? e : e.querySelector('img');
-  if (img) img.src = x;
-});
+export const src = (id, v) => set(images, id, v, setImage);
 
 export function screen(name) {
   for (const s of SCREENS) show('screen-' + s, s === name);

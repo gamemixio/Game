@@ -1,6 +1,7 @@
 // Three.js: сцена, камера, окружение, пулы моделей и отрисовка состояния забега.
 import * as THREE from 'three';
 import * as Art from '../art/index.js';
+import { createQuality } from './quality.js';
 
 export { Art };
 
@@ -9,12 +10,13 @@ let ownLights = null;
 const pools = new Map();
 const live = new Set();
 const tmp = new THREE.Vector3();
-let maxRatio = 2, ratio = 1, fpsT = 0, fpsN = 0, lastEra = -1, lastWeapon = '';
+let quality = null, ratio = 1, lastEra = -1, lastWeapon = '';
+const warmed = new WeakSet();
 
 export function init(canvas) {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  maxRatio = Math.min(2, devicePixelRatio || 1);
-  ratio = maxRatio;
+  quality = createQuality(Math.min(2, devicePixelRatio || 1));
+  ratio = quality.ratio;
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(65, 1, 0.3, 260);
   particles = Art.createParticles(scene);
@@ -22,6 +24,7 @@ export function init(canvas) {
   scene.add(hero.group);
   resize();
   addEventListener('resize', resize);
+  Art.warmup?.(renderer); // все шейдеры и общие модели - ещё под экраном загрузки
 }
 
 export function resize() {
@@ -35,56 +38,90 @@ export function resize() {
   camera.updateProjectionMatrix();
 }
 
-// Снижает разрешение, если кадров мало.
-export function watchFps(dt) {
-  if (dt > 0.5) return;
-  fpsT += dt; fpsN++;
-  if (fpsT < 2.5) return;
-  const fps = fpsN / fpsT;
-  fpsT = 0; fpsN = 0;
-  if (fps < 45 && ratio > 0.8) { ratio = Math.max(0.8, ratio - 0.25); resize(); }
+// Подстраивает разрешение под скорость устройства. active=false - меню, пауза, старт уровня.
+export function watchFps(dt, active) {
+  const changed = active ? quality.frame(dt) : quality.reset();
+  if (changed) { ratio = quality.ratio; resize(); }
 }
 
 const root = (h) => h.group || h;
 
-export function acquire(key, make) {
+function create(key, make) {
+  const h = make();
+  const o = root(h);
+  o.userData.poolKey = key;
+  o.userData.baseScale = o.scale.clone();
+  // ворота без reset() нельзя показать второй раз - после освобождения уничтожаются
+  o.userData.once = key.startsWith('gate:') && typeof h.reset !== 'function';
+  return h;
+}
+function listFor(key) {
   let list = pools.get(key);
   if (!list) pools.set(key, list = []);
-  let h = list.pop();
-  if (!h) {
-    h = make();
-    const o = root(h);
-    o.userData.poolKey = key;
-    o.userData.baseScale = o.scale.clone();
-  }
+  return list;
+}
+export function acquire(key, make) {
+  const h = listFor(key).pop() || create(key, make);
   const o = root(h);
   o.visible = true;
   o.scale.copy(o.userData.baseScale);
   o.rotation.set(0, 0, 0);
+  h.reset?.();
   scene.add(o);
   live.add(h);
   return h;
 }
-// Модель без пула (ворота, боссы): при освобождении уничтожается.
-export function spawnOnce(make) {
-  const h = make();
-  root(h).userData.once = true;
-  scene.add(root(h));
-  live.add(h);
-  return h;
+// Заранее держать в пуле не меньше n моделей.
+export function reserve(key, make, n) {
+  const list = listFor(key);
+  while (list.length < n) list.push(create(key, make));
 }
 export function release(h) {
   if (!h || !live.delete(h)) return;
   const o = root(h);
   scene.remove(o);
   if (!o.userData.once) { pools.get(o.userData.poolKey).push(h); return; }
-  // геометрии, общие с кэшем арта, three.js при повторном использовании загрузит заново
-  o.traverse((c) => {
-    c.geometry?.dispose();
-    if (c.material?.transparent && c.material.map) c.material.dispose();
-  });
+  // геометрии общие (из кэша арта) - освобождаем только собственный материал панели
+  o.traverse((c) => { if (c.material?.transparent && c.material.map) c.material.dispose(); });
 }
 export function releaseAll() { for (const h of [...live]) release(h); }
+
+// Текстуры модели сразу в видеопамять.
+export function upload(h) {
+  root(h).traverse((o) => { if (o.material?.map) renderer.initTexture(o.material.map); });
+}
+
+// Прогрев перед уровнем: один невидимый игроку кадр со всеми новыми моделями,
+// чтобы шейдеры, текстуры и геометрии не создавались посреди забега.
+// Вызывать до render(): тот же тик перерисует кадр, на экран прогрев не попадает.
+export function warm() {
+  const added = [], hidden = [], bosses = [];
+  for (const list of pools.values()) {
+    for (const h of list) {
+      if (warmed.has(h)) continue;
+      warmed.add(h);
+      scene.add(root(h));
+      added.push(h);
+      if (h.hit && root(h).userData.poolKey.startsWith('boss:')) { h.hit(); h.update(0, {}); bosses.push(h); }
+    }
+  }
+  scene.traverse((o) => {
+    const empty = o.isInstancedMesh && o.count === 0;
+    if (!o.visible || o.frustumCulled || empty) hidden.push(o, o.visible, o.frustumCulled, empty);
+    o.visible = true;
+    o.frustumCulled = false;
+    if (empty) o.count = 1;
+  });
+  renderer.render(scene, camera);
+  for (let i = 0; i < hidden.length; i += 4) {
+    const o = hidden[i];
+    o.visible = hidden[i + 1];
+    o.frustumCulled = hidden[i + 2];
+    if (hidden[i + 3]) o.count = 0;
+  }
+  for (const h of added) if (!live.has(h)) scene.remove(root(h));
+  for (const h of bosses) h.update(1, { state: 'idle' });
+}
 
 function disposeEnv() {
   if (!env) return;
@@ -143,15 +180,22 @@ const heroAnim = { run: 0, shoot: false, lean: 0, dance: false, dead: false };
 const walkAnim = { walk: 0 };
 const bossAnim = { state: 'idle' };
 let time = 0;
+const shown = { x: 0, z: 0 };
+export const view = () => ({ x: shown.x, z: shown.z, cameraZ: camera.position.z });
 
-// Перенос состояния забега в объекты сцены (dt - реальное время кадра).
-export function render(run, dt, preview) {
+// между прошлым и текущим шагом логики; у только что появившихся прошлого нет
+const mix = (prev, cur, k) => (prev === undefined ? cur : prev + (cur - prev) * k);
+
+// Перенос состояния забега в объекты сцены. dt - реальное время кадра,
+// k - доля пути от прошлого шага логики к текущему (0..1).
+export function render(run, dt, preview, k = 1) {
   time += dt;
   if (run) {
-    const hz = -run.d;
+    const rx = mix(run.px, run.x, k), hz = -mix(run.pd, run.d, k);
+    shown.x = rx; shown.z = hz;
     if (run.era !== lastEra) { lastEra = run.era; hero.setEra(run.era); lastWeapon = ''; }
     if (run.weapon !== lastWeapon) { lastWeapon = run.weapon; hero.setWeapon(run.weapon); }
-    hero.group.position.set(run.x, 0, hz);
+    hero.group.position.set(rx, 0, hz);
     hero.group.rotation.y = preview ? Math.PI + Math.sin(time * 0.6) * 0.35 : Math.PI;
     heroAnim.run = preview || run.phase !== 'run' || run.over ? 0 : 1;
     heroAnim.shoot = !preview && !run.over;
@@ -162,26 +206,26 @@ export function render(run, dt, preview) {
     hero.update(adt, heroAnim);
 
     for (const z of run.zombies) {
-      z.h.group.position.set(z.x, 0, -z.d);
+      z.h.group.position.set(mix(z.px, z.x, k), 0, -mix(z.pd, z.d, k));
       walkAnim.walk = z.awake ? 1 : 0;
       z.h.update(adt, walkAnim);
     }
-    for (const o of run.orbs) { o.h.group.position.set(o.x, 0, -o.d); o.h.update(adt); }
+    for (const o of run.orbs) { o.h.group.position.set(mix(o.px, o.x, k), 0, -mix(o.pd, o.d, k)); o.h.update(adt); }
     for (const g of run.gates) g.h.update?.(adt);
     for (const w of run.pickups) w.h.update?.(adt);
     for (const p of run.shots) {
       const o = root(p.h);
-      o.position.set(p.x, p.y, -p.d);
+      o.position.set(mix(p.px, p.x, k), p.y, -mix(p.pd, p.d, k));
       o.rotation.y = Math.PI - Math.atan2(p.vx, p.speed);
     }
     for (const zn of run.zones) {
       if (!zn.h) continue;
-      zn.h.group.position.set(zn.x, 0.06, hz);
-      zn.h.set(Math.min(1, zn.t / zn.warn));
+      zn.h.group.position.set(mix(zn.px, zn.x, k), 0.06, hz);
+      zn.h.set(Math.min(1, mix(zn.pt, zn.t, k) / zn.warn));
     }
     const b = run.boss;
     if (b) {
-      b.h.group.position.set(b.x, 0, -b.d);
+      b.h.group.position.set(mix(b.px, b.x, k), 0, -b.d);
       bossAnim.state = b.anim;
       b.h.update(adt, bossAnim);
     }
@@ -193,8 +237,8 @@ export function render(run, dt, preview) {
       camera.position.set(Math.sin(time * 0.25) * 1.2, 2.7, hz - 7.5);
       camera.lookAt(0, 1.25, hz);
     } else {
-      camera.position.set(run.x * 0.28 + sx, 10 + sy, hz + 10.5);
-      camera.lookAt(run.x * 0.18 + sx, 0.5, hz - 9.5);
+      camera.position.set(rx * 0.28 + sx, 10 + sy, hz + 10.5);
+      camera.lookAt(rx * 0.18 + sx, 0.5, hz - 9.5);
     }
   }
   particles.update(dt * (run?.slow > 0 ? 0.3 : 1));

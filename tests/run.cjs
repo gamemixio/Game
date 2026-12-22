@@ -2,7 +2,26 @@
 const fs = require('fs');
 const H = require('./helpers.cjs');
 
+// node tests/run.cjs --parallel [N]: группы (файлы t_*.cjs) в N процессах сразу.
+async function parallel(jobs) {
+  const { execFile } = require('child_process');
+  const queue = fs.readdirSync(__dirname).filter((f) => /^t_.*\.cjs$/.test(f)).sort().map((f) => f.slice(2, -4) + ': ');
+  let failed = 0;
+  await Promise.all(Array.from({ length: jobs }, async () => {
+    for (let name; (name = queue.shift());) {
+      await new Promise((done) => execFile(process.execPath, [__filename, name], { maxBuffer: 1 << 24 }, (err, out, errOut) => {
+        process.stdout.write(`\n== ${name}\n${out}${errOut}`);
+        if (err) failed++;
+        done();
+      }));
+    }
+  }));
+  console.log(failed ? `\nГруппы с ошибками: ${failed}` : '\nВсе группы прошли');
+  process.exitCode = failed ? 1 : 0;
+}
+
 (async () => {
+  if (process.argv[2] === '--parallel') return parallel(Number(process.argv[3]) || 3);
   const server = await H.serve(), browser = await H.launch();
   const filter = process.argv[2] || '';
   let pass = 0; const failed = [];

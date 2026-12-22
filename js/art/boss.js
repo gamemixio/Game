@@ -1,6 +1,6 @@
 // Шесть боссов с разными силуэтами. Высота ≈5 (мини ≈3).
 import * as THREE from 'three';
-import { cached, merge, ball, rbox, box, cyl, cone, cap, torus, poly, rock, toon, glow, flash, outlineMat, addMesh, shadow } from './util.js';
+import { cached, merge, ball, rbox, box, cyl, cone, cap, torus, poly, rock, toon, glow, flash, outlineMat, addMesh, freeze, shadow } from './util.js';
 import { THEMES } from './meta.js';
 
 const HP = Math.PI / 2, W = '#ffffff', EYE = '#241c3d';
@@ -154,6 +154,7 @@ const recipe = (theme, mini) => cached(`boss${theme}${mini}`, () => (BOSSES[them
   return { name: j.name, at: j.at, solid: solid.length ? merge(solid, true) : null, lit: j.lit ? merge(j.lit) : null };
 }));
 
+const IDLE = { state: 'idle' };
 export function createBoss(theme, mini = false) {
   if (!BOSSES[theme]) theme = 'meadow';
   const group = new THREE.Group();
@@ -164,18 +165,21 @@ export function createBoss(theme, mini = false) {
   const J = {}, flashers = [];
   for (const j of recipe(theme, mini)) {
     const g = new THREE.Group(); g.position.set(...j.at); inner.add(g); J[j.name] = g;
-    if (j.solid) { const m = addMesh(g, j.solid, toon()); addMesh(g, j.solid.userData.out || j.solid, outlineMat(0.045)); flashers.push(m); }
-    if (j.lit) addMesh(g, j.lit, glow());
+    if (j.solid) { const m = freeze(addMesh(g, j.solid, toon())); freeze(addMesh(g, j.solid.userData.out || j.solid, outlineMat(0.045))); flashers.push(m); }
+    if (j.lit) freeze(addMesh(g, j.lit, glow()));
   }
   const octo = theme === 'space', scorp = theme === 'desert';
   let t = 0, st = 'idle', stT = 0, hitT = 0, hitCd = 0;
 
-  function update(dt, s = {}) {
+  // волна щупалец (вне update, чтобы не создавать функцию каждый кадр)
+  const wave = (k, p, arm) => { const j = J[k]; if (j) j.rotation.set(Math.sin(t * 3 + p) * 0.14 + (k[0] === 'a' ? arm : 0), 0, Math.cos(t * 2.3 + p) * 0.1); };
+
+  function update(dt, s = IDLE) {
     const state = s.state || 'idle';
     if (state !== st) { st = state; stT = 0; }
     stT += dt; t += dt;
     hitCd -= dt;
-    if (hitT > 0) { hitT -= dt; if (hitT <= 0) for (const m of flashers) m.material = toon(); }
+    if (hitT > 0) { hitT -= dt; if (hitT <= 0) for (let i = 0; i < flashers.length; i++) flashers[i].material = toon(); }
 
     const walk = state === 'walk', sp = walk ? 7 : 2.2, a = Math.sin(t * sp);
     const br = Math.sin(t * 2.4);
@@ -195,8 +199,8 @@ export function createBoss(theme, mini = false) {
     if (J.head) J.head.rotation.set(headX + br * 0.03, Math.sin(t * 1.1) * 0.07, 0);
     if (octo) { // щупальца волной, парение
       y = 0.35 + Math.sin(t * 2) * 0.22;
-      const w = (k, p) => { if (J[k]) { J[k].rotation.x = Math.sin(t * 3 + p) * 0.14 + (k[0] === 'a' ? (state === 'attack' ? 0.5 : 0) - (state === 'windup' ? 0.6 : 0) : 0); J[k].rotation.z = Math.cos(t * 2.3 + p) * 0.1; J[k].rotation.y = 0; } };
-      w('armL', 0); w('armR', 1.5); w('legL', 3); w('legR', 4.5); w('tail', 2);
+      const arm = (state === 'attack' ? 0.5 : 0) - (state === 'windup' ? 0.6 : 0);
+      wave('armL', 0, arm); wave('armR', 1.5, arm); wave('legL', 3, arm); wave('legR', 4.5, arm); wave('tail', 2, arm);
     }
     inner.position.y = y; inner.position.x = 0;
     inner.rotation.set(lean, 0, walk ? Math.sin(t * sp) * 0.06 : 0);

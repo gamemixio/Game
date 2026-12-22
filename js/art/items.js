@@ -1,6 +1,6 @@
 // Сферы, ворота, щит развилки, барьер, зона опасности.
 import * as THREE from 'three';
-import { cached, merge, part, ball, rbox, box, cyl, cone, torus, poly, withDetail, toon, glow, outlineMat, addMesh, canvasTex, radialTex, shadow, glowSprite } from './util.js';
+import { cached, merge, part, ball, rbox, box, cyl, cone, torus, poly, withDetail, toon, glow, outlineMat, addMesh, freeze, canvasTex, radialTex, shadow, glowSprite } from './util.js';
 import { drawIcon } from './icondata.js';
 import { WEAPON_META } from './meta.js';
 
@@ -93,7 +93,7 @@ export function createGate({ good = true, label = '', icon = 'xp', width = 4 } =
   const frame = cached(`gf${good}${width}`, () => merge([-1, 1].flatMap(s => [
     cyl(0.13, 0.13, 3.05, c, [s * (width / 2 - 0.08), 1.52, 0], [0, 0, 0], 10), ball(0.2, c2, [s * (width / 2 - 0.08), 3.12, 0]), cyl(0.24, 0.28, 0.2, '#514a7a', [s * (width / 2 - 0.08), 0.1, 0], [0, 0, 0], 12),
   ]).concat([cyl(0.08, 0.08, width - 0.16, c2, [0, 0.3 + H + 0.05, 0], [0, 0, HP], 8)])));
-  addMesh(inner, frame);
+  freeze(addMesh(inner, frame));
   let t = 0, popping = -1;
   return {
     group,
@@ -108,6 +108,8 @@ export function createGate({ good = true, label = '', icon = 'xp', width = 4 } =
       } else panel.scale.y = 1 + Math.sin(t * 4) * 0.012;
     },
     pop() { if (popping < 0) popping = 0; },
+    // вернуть ворота после pop() — чтобы держать их в пуле
+    reset() { t = 0; popping = -1; inner.scale.set(1, 1, 1); panel.scale.y = 1; mat.opacity = 1; group.visible = true; },
   };
 }
 
@@ -131,14 +133,14 @@ export function createForkSign({ weaponId = 'stone', zombies = 0, danger = false
   });
   const sw = Math.min(width - 0.7, 3.5), sh = sw * 400 / 512, y = 4.0;
   const board = new THREE.Mesh(cached(`fb${sw}`, () => new THREE.PlaneGeometry(sw, sh)), cached(`fm${weaponId}|${zombies}|${danger}`, () => new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5 })));
-  board.position.set(0, y, 0.12); group.add(board);
+  board.position.set(0, y, 0.12); group.add(freeze(board));
   const frame = cached(`ff${danger}${width}`, () => {
     const parts = [rbox(sw * 0.96, sh * 0.96, 0.16, 0.08, dark, [0, y, 0])];
     for (const s of [-1, 1]) parts.push(cyl(0.12, 0.15, y, dark, [s * (width / 2 - 0.22), y / 2, 0], [0, 0, 0], 10), cyl(0.24, 0.3, 0.24, '#514a7a', [s * (width / 2 - 0.22), 0.12, 0], [0, 0, 0], 12), ball(0.2, '#ffd23f', [s * (width / 2 - 0.22), y + 0.1, 0]));
     parts.push(cyl(0.09, 0.09, width - 0.44, main, [0, y - sh / 2 - 0.1, 0], [0, 0, HP], 8));
     return merge(parts);
   });
-  addMesh(group, frame);
+  freeze(addMesh(group, frame));
   return { group };
 }
 
@@ -154,7 +156,7 @@ export function createBarrier(length = 20) {
     parts.push(rbox(0.6, 0.1, length, 0.04, '#514a7a', [0, 0.05, -length / 2]), cone(0.45, 0.9, '#ffb02e', [0, 0.5, 0.5], [HP * 0.35, 0, 0], 4));
     return merge(parts);
   }));
-  addMesh(g, geo);
+  freeze(addMesh(g, geo));
   return g;
 }
 
@@ -167,6 +169,7 @@ const zoneTex = () => cached('zoneTex', () => canvasTex(256, 256, g => {
   g.strokeStyle = '#ff2446'; g.lineWidth = 6; g.setLineDash([26, 14]); g.beginPath(); g.arc(128, 128, 108, 0, 7); g.stroke();
   g.setLineDash([]); g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.roundRect(114, 66, 28, 84, 14); g.fill(); g.beginPath(); g.arc(128, 178, 16, 0, 7); g.fill();
 }));
+const ZONE_RED = new THREE.Color('#ff1540'), ZONE_HOT = new THREE.Color('#ffd23f');
 export function createDangerZone(radius = 2) {
   const group = new THREE.Group();
   const geo = cached('zoneGeo', () => new THREE.CircleGeometry(1, 40).rotateX(-HP));
@@ -179,7 +182,7 @@ export function createDangerZone(radius = 2) {
     t = Math.max(0, Math.min(1, t));
     fill.scale.setScalar(Math.max(0.001, radius * t));
     fillMat.opacity = t > 0.82 ? 0.75 : 0.42;
-    fillMat.color.set(t > 0.93 ? '#ffd23f' : '#ff1540');
+    fillMat.color.copy(t > 0.93 ? ZONE_HOT : ZONE_RED);
   }
   set(0);
   return { group, set };

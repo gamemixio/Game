@@ -103,6 +103,8 @@ export const ICONDATA = {
   hand: { shapes: [s('M46 20C46 6 68 6 68 20V58C70 52 86 52 87 62C90 56 104 58 104 68C108 64 120 68 118 80L112 102C108 116 98 122 86 122H70C58 122 52 118 46 110L20 76C14 66 26 56 36 64L46 74z', '#ffffff'), l('M68 58v18M87 62v16M104 68v12', '#b9b3d6', 5)] },
 };
 
+const paths = new Map(); // разобранные контуры переиспользуются
+const path = d => { let p = paths.get(d); if (!p) paths.set(d, p = new Path2D(d)); return p; };
 // Рисует иконку на canvas синхронно (центр cx,cy, размер size)
 export function drawIcon(g, name, cx, cy, size) {
   const ic = ICONDATA[name];
@@ -114,7 +116,7 @@ export function drawIcon(g, name, cx, cy, size) {
   g.scale(k, k); g.translate(-64, -64);
   g.lineCap = g.lineJoin = 'round';
   for (const sh of ic.shapes) {
-    const p = new Path2D(sh.d);
+    const p = path(sh.d);
     if (sh.stroke) { g.strokeStyle = sh.stroke; g.lineWidth = sh.sw; g.stroke(p); }
     if (sh.fill) { g.fillStyle = sh.fill; g.fill(p); }
   }

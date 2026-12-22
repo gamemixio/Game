@@ -1,5 +1,5 @@
 // Сервис-воркер: сначала сеть (чтобы доходили обновления), запас из кэша для игры без интернета.
-const CACHE = 'levelupper-v3';
+const CACHE = 'levelupper-v4';
 const FILES = [
   './',
   './assets/app-icon-192.png',
@@ -59,11 +59,13 @@ const FILES = [
   './js/game/boss.js',
   './js/game/combat.js',
   './js/game/config.js',
+  './js/game/fps.js',
   './js/game/game.js',
   './js/game/input.js',
   './js/game/level.js',
   './js/game/main.js',
   './js/game/player.js',
+  './js/game/quality.js',
   './js/game/risk.js',
   './js/game/rng.js',
   './js/game/save.js',

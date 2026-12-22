@@ -7,10 +7,14 @@ import * as world from './world.js';
 import * as rng from './rng.js';
 import { initInput } from './input.js';
 import { createRun, stepRun, upcoming } from './game.js';
+import { initFps, fpsFrame } from './fps.js';
 
 const { Art } = world;
 const STEP = 1 / 60;
-let screen = 'loading', run = null, level = 1, manual = false, acc = 0, last = 0, wake = null;
+// Скорость игры не зависит от FPS до 4 кадров/с; более долгая пауза кадров
+// (свёрнутое приложение) не проматывается, чтобы не было рывка.
+const MAX_FRAME = 0.25, STALL = 0.5;
+let screen = 'loading', run = null, level = 1, manual = false, acc = 0, last = 0, wake = null, skip = false;
 let tutorialOn = false, dragged = 0;
 
 function setScreen(name) {
@@ -85,6 +89,8 @@ function startLevel(n) {
   audio.playMusic('run', LEVELS[level - 1].theme);
   ui.toast(`УРОВЕНЬ ${level}: ${(Art.THEMES[LEVELS[level - 1].theme]?.name || '').toUpperCase()}`, 'epic');
   updateHud();
+  world.render(run, 0, false, 1);
+  skip = true; // долгий кадр подготовки уровня не считается игровым временем
 }
 
 const TIPS = {
@@ -143,7 +149,7 @@ function onEnd(result) {
 function setPaused(on) {
   // во время финала пауза отключена: бой уже решён
   if (on && screen === 'game' && !run.over) setScreen('pause');
-  else if (!on && screen === 'pause') { setScreen('game'); acc = 0; audio.resume(); }
+  else if (!on && screen === 'pause') { setScreen('game'); audio.resume(); }
 }
 
 function quitRun() {
@@ -248,19 +254,23 @@ function step(dt) {
 
 function frame(now) {
   requestAnimationFrame(frame);
-  const real = Math.min(0.1, Math.max(0, (now - last) / 1000 || 0));
-  world.watchFps((now - last) / 1000 || 0);
+  const gap = now - last;
+  let dt = gap > 0 ? gap / 1000 : 0;
   last = now;
+  fpsFrame(now, gap);
+  if (dt > STALL) dt = STEP;
+  if (skip) { skip = false; dt = 0; }
+  world.watchFps(dt, screen === 'game' && !manual && run.t > 2);
   if (screen === 'game' && !manual) {
-    acc += real;
+    acc += Math.min(MAX_FRAME, dt);
     let n = 0;
-    while (acc >= STEP && n < 6) { step(STEP); acc -= STEP; n++; }
-    if (n === 6) acc = 0;
+    while (acc >= STEP - 1e-6 && n < 16) { step(STEP); acc -= STEP; n++; }
+    acc = n === 16 ? 0 : Math.max(0, acc);
   }
   if (screen === 'game') updateHud();
   const frozen = screen === 'pause';
   const preview = screen === 'home' || screen === 'shop' || screen === 'levels';
-  world.render(run, frozen ? 0 : real, preview);
+  world.render(run, frozen ? 0 : Math.min(0.1, dt), preview, manual ? 1 : Math.min(1, acc / STEP));
 }
 
 function expose() {
@@ -296,21 +306,28 @@ function expose() {
     },
     seed: (n) => rng.seed(n),
     audio: { log: audio.log },
-    renderInfo: () => ({ ...world.info().render, ...world.info().memory }),
+    renderInfo: () => ({ ...world.info().render, ...world.info().memory, programs: world.info().programs.length }),
+    view: () => world.view(),
   };
 }
 
 function boot() {
   save.load();
+  // даём браузеру показать экран загрузки, прежде чем строить модели
+  setTimeout(load, 30);
+}
+
+function load() {
   world.init(document.getElementById('game'));
   const canvas = document.getElementById('game');
   canvas.style.touchAction = 'none';
   ui.initFloats();
+  initFps(world.info, ui.el('home-level'));
   bindButtons();
   soundButtons();
   initInput({ onDrag, onPrimary, onPause: onPauseKey, onGesture: () => audio.unlock() });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { setPaused(true); audio.suspend(); }
+    if (document.hidden) { setPaused(true); audio.suspend(); world.watchFps(0, false); }
     else { audio.resume(); if (screen === 'game') requestWake(); }
     last = performance.now();
   });

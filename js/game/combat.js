@@ -21,7 +21,7 @@ const shotPool = [];
 function addShot(run, w, x, vx, dmg) {
   if (run.shots.length >= 70) return;
   const p = shotPool.pop() || { hit: [] };
-  p.x = x; p.d = run.d + 0.9; p.y = 1.15; p.vx = vx; p.speed = w.speed; p.left = w.range;
+  p.x = x; p.d = run.d + 0.9; p.px = p.x; p.pd = p.d; p.y = 1.15; p.vx = vx; p.speed = w.speed; p.left = w.range;
   p.dmg = dmg; p.pierce = w.pierce || 0; p.w = w; p.hit.length = 0;
   p.h = world.acquire('shot:' + run.weapon, () => Art.createProjectile(run.weapon));
   run.shots.push(p);

@@ -1,6 +1,6 @@
 // Окружения 6 уровней: небо, туман, свет, дорога, арена, декор (инстансинг), дальний план.
 import * as THREE from 'three';
-import { cached, merge, ball, rbox, box, cyl, cone, cap, torus, poly, rock, part, plane, withDetail, toon, glow, addMesh, canvasTex, radialTex } from './util.js';
+import { cached, merge, ball, rbox, box, cyl, cone, cap, torus, poly, rock, part, plane, withDetail, freeze, toon, glow, addMesh, canvasTex, radialTex } from './util.js';
 
 const HP = Math.PI / 2;
 let seed = 7;
@@ -122,6 +122,25 @@ const themeRes = (theme) => cached('env' + theme, () => {
   return { sky, road, ground, arena: arenaCanvas(c), fog: c.fog };
 });
 
+// Плоскости (дорога, земля, арена) освещены одинаково в каждой точке, поэтому свет «запечён» в цвет
+// дешёвого MeshBasic: картинка та же, что у Lambert, а пиксели (почти весь экран) считаются быстрее.
+const SUN = [4, 10, 7];
+function litFlat(c) {
+  const ndl = SUN[1] / Math.hypot(...SUN);
+  return new THREE.Color(c.hemi[0]).multiplyScalar(c.hemi[2]).add(new THREE.Color(c.sun[0]).multiplyScalar(c.sun[1] * ndl)).multiplyScalar(1 / Math.PI);
+}
+// Снег и искры движутся в вершинном шейдере — без пересылки массива в видеокарту каждый кадр.
+function drift(mat, vel, time) {
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uTime = time; sh.uniforms.uVel = { value: vel };
+    sh.vertexShader = 'uniform float uTime;\nuniform float uVel;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    float k = float(gl_VertexID) * 3.0;
+    transformed.x += 0.267 * (cos(k) - cos(uTime * 1.5 + k));
+    transformed.y = mod(transformed.y + uTime * uVel, 14.0);`);
+  };
+  mat.customProgramCacheKey = () => 'drift';
+}
+
 export function buildEnvironment(theme, length = 400) {
   if (!T[theme]) theme = 'meadow';
   const c = T[theme], res = themeRes(theme);
@@ -131,8 +150,8 @@ export function buildEnvironment(theme, length = 400) {
 
   // дорога
   const roadTex = repeatTex(res.road.clone(), 1, L / 9);
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(9.2, L).rotateX(-HP), new THREE.MeshLambertMaterial({ map: roadTex }));
-  road.position.set(0, 0, zMid); group.add(road);
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(9.2, L).rotateX(-HP), new THREE.MeshBasicMaterial({ map: roadTex, color: litFlat(c) }));
+  road.position.set(0, 0, zMid); group.add(freeze(road));
   // бортики
   const curbGeo = merge([-1, 1].flatMap(s => {
     const p = [box(0.45, 0.26, L, c.curb[1], [s * 4.82, 0.02, zMid])];
@@ -141,20 +160,19 @@ export function buildEnvironment(theme, length = 400) {
     return p;
   }));
   const curbs = addMesh(group, curbGeo, c.neon ? glow() : toon());
-  curbs.matrixAutoUpdate = false;
+  freeze(curbs);
 
   // земля
   if (res.ground) {
     const gt = repeatTex(res.ground.clone(), 140 / 16, (L + 60) / 16);
-    const Mat = c.lavaGround ? THREE.MeshBasicMaterial : THREE.MeshLambertMaterial;
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(140, L + 60).rotateX(-HP), new Mat({ map: gt }));
-    ground.position.set(0, -0.08, zMid - 30); group.add(ground);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(140, L + 60).rotateX(-HP), new THREE.MeshBasicMaterial({ map: gt, color: c.lavaGround ? new THREE.Color(1, 1, 1) : litFlat(c) }));
+    ground.position.set(0, -0.08, zMid - 30); group.add(freeze(ground));
     ground.userData.tex = gt;
   }
 
   // арена
-  const arena = new THREE.Mesh(new THREE.CircleGeometry(12.4, 56).rotateX(-HP), new THREE.MeshLambertMaterial({ map: res.arena }));
-  arena.position.set(0, 0.025, arenaZ); group.add(arena);
+  const arena = new THREE.Mesh(new THREE.CircleGeometry(12.4, 56).rotateX(-HP), new THREE.MeshBasicMaterial({ map: res.arena, color: litFlat(c) }));
+  arena.position.set(0, 0.025, arenaZ); group.add(freeze(arena));
 
   // декор: чанки по 60 м, чтобы работало отсечение по камере
   seed = 1234 + theme.length * 77;
@@ -192,7 +210,7 @@ export function buildEnvironment(theme, length = 400) {
     const im = new THREE.InstancedMesh(dgeo(key), unlit === '1' ? glow() : toon(), list.length);
     list.forEach((mm, i) => im.setMatrixAt(i, mm));
     im.computeBoundingSphere();
-    group.add(im);
+    group.add(freeze(im));
     const i = +k.split('|')[2];
     chunks.push({ im, z1: zA - i * CH + 3, z0: zA - (i + 1) * CH - 3 });
   }
@@ -219,17 +237,14 @@ export function buildEnvironment(theme, length = 400) {
       } else if (i < 9) parts.push(rock(R(1.5, 3), k, [x, side < 0 ? R(-10, 0) : R(-6, 12), z - 6]));
     }
     if (c.far.shape === 'planets') parts.push(ball(7, '#ff7ac8', [-16, 9, -80], undefined, undefined, 24), torus(10.5, 0.55, '#ffd27a', [-16, 9, -80], [HP - 0.4, 0.3, 0], Math.PI * 2, undefined, 40), ball(3, '#5ad8ff', [17, 16, -82], undefined, undefined, 18));
+    if (c.clouds) withDetail(0.7, () => [[-22, 17], [14, 21], [-2, 26], [30, 14], [-36, 12]].forEach(([x, y], i) => parts.push(ball(2.4, c.clouds, [x, y, -78 + i], [1.3, 0.7, 0.4], undefined, 12), ball(1.8, c.clouds, [x + 2.8, y - 0.4, -78 + i], [1.2, 0.7, 0.4], undefined, 10), ball(1.6, c.clouds, [x - 2.8, y - 0.5, -78 + i], [1.2, 0.65, 0.4], undefined, 10))));
     return merge(parts);
   }));
   const farMesh = addMesh(far, farGeo, cached('farMat', () => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })));
-  farMesh.frustumCulled = false;
-  if (c.clouds) {
-    const cg = cached('clouds' + theme, () => withDetail(0.7, () => merge([[-22, 17], [14, 21], [-2, 26], [30, 14], [-36, 12]].flatMap(([x, y], i) => [ball(2.4, c.clouds, [x, y, -78 + i], [1.3, 0.7, 0.4], undefined, 12), ball(1.8, c.clouds, [x + 2.8, y - 0.4, -78 + i], [1.2, 0.7, 0.4], undefined, 10), ball(1.6, c.clouds, [x - 2.8, y - 0.5, -78 + i], [1.2, 0.65, 0.4], undefined, 10)]))));
-    addMesh(far, cg, cached('farMat', () => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })));
-  }
-
+  freeze(farMesh).frustumCulled = false;
   // снег / искры / звёзды
-  let pts = null, ptsVel = 0;
+  let pts = null;
+  const time = { value: 0 };
   if (c.snow || c.embers || c.stars) {
     const n = c.stars ? 600 : c.snow ? 320 : 130, a = new Float32Array(n * 3);
     seed = 77;
@@ -240,7 +255,7 @@ export function buildEnvironment(theme, length = 400) {
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(a, 3));
     pts = new THREE.Points(geo, new THREE.PointsMaterial({ map: radialTex(), size: c.stars ? 0.45 : 0.22, color: c.embers ? '#ffb23a' : '#ffffff', transparent: true, depthWrite: false, fog: !c.stars, blending: c.embers ? THREE.AdditiveBlending : THREE.NormalBlending }));
     pts.frustumCulled = false; group.add(pts);
-    ptsVel = c.snow ? -1.8 : c.embers ? 1.3 : 0;
+    if (!c.stars) drift(pts.material, c.snow ? -1.8 : 1.3, time);
   }
 
   const hemi = new THREE.HemisphereLight(c.hemi[0], c.hemi[1], c.hemi[2]);
@@ -253,17 +268,8 @@ export function buildEnvironment(theme, length = 400) {
     // куски декора позади камеры и за туманом не рисуем
     for (let i = 0; i < chunks.length; i++) { const c = chunks[i]; c.im.visible = c.z0 < playerZ + 22 && c.z1 > playerZ - 84; }
     if (c.lavaGround && groundTex) { groundTex.offset.x = Math.sin(t * 0.25) * 0.08; groundTex.offset.y = (t * 0.02) % 1; }
-    if (pts) {
-      pts.position.z = playerZ;
-      if (ptsVel) {
-        const a = pts.geometry.attributes.position, p = a.array;
-        for (let i = 0; i < p.length; i += 3) {
-          p[i + 1] += ptsVel * dt; p[i] += Math.sin(t * 1.5 + i) * dt * 0.4;
-          if (p[i + 1] < 0) p[i + 1] += 14; else if (p[i + 1] > 14) p[i + 1] -= 14;
-        }
-        a.needsUpdate = true;
-      }
-    }
+    time.value = t;
+    if (pts) pts.position.z = playerZ;
   }
   update(0, 0);
   return { group, update, sky: res.sky, fog: new THREE.Fog(c.fog, 32, 92), lights: [hemi, sun] };

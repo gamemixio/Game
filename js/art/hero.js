@@ -1,6 +1,6 @@
 // Герой: милая игрушка с крупной головой, 4 эпохи, анимация бега / стрельбы / танца / падения.
 import * as THREE from 'three';
-import { cached, merge, ball, rbox, box, cyl, cone, cap, torus, rock, toon, glow, outlineMat, addMesh, shadow } from './util.js';
+import { cached, merge, ball, rbox, box, cyl, cone, cap, torus, rock, toon, glow, outlineMat, addMesh, freeze, shadow } from './util.js';
 import { createWeapon } from './weapons.js';
 
 const HP = Math.PI / 2;
@@ -146,7 +146,7 @@ export function createHero() {
   const meshes = {};
   for (const k in slots) {
     const m = new THREE.Mesh(undefined, toon()), o = new THREE.Mesh(undefined, outlineMat(0.022)), l = new THREE.Mesh(undefined, glow());
-    slots[k].add(m, o, l); meshes[k] = { m, o, l };
+    slots[k].add(freeze(m), freeze(o), freeze(l)); meshes[k] = { m, o, l };
   }
 
   let era = -1, weapon = null, weaponId = '', t = 0, kick = 0, pop = 0, deadT = 0;

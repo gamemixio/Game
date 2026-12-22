@@ -1,6 +1,6 @@
 // Модели оружия (ствол в +Z, хват около начала координат), подбираемые предметы и снаряды.
 import * as THREE from 'three';
-import { cached, merge, ball, rbox, box, cyl, cone, torus, poly, rock, toon, glow, outlineMat, addMesh, glowSprite, shadow } from './util.js';
+import { cached, merge, ball, rbox, box, cyl, cone, torus, poly, rock, freeze, toon, glow, outlineMat, addMesh, glowSprite, shadow } from './util.js';
 import { WEAPON_META } from './meta.js';
 
 const HP = Math.PI / 2;
@@ -66,9 +66,9 @@ const geos = id => cached('wpn' + id, () => { const d = (DEFS[id] || DEFS.stone)
 
 export function createWeapon(id, { outline = true } = {}) {
   const g = new THREE.Group(), d = geos(id);
-  const m = addMesh(g, d.solid, toon());
-  if (outline) addMesh(m, d.solid.userData.out || d.solid, outlineMat(0.018));
-  if (d.lit) addMesh(g, d.lit, glow());
+  const m = freeze(addMesh(g, d.solid, toon()));
+  if (outline) freeze(addMesh(m, d.solid.userData.out || d.solid, outlineMat(0.018)));
+  if (d.lit) freeze(addMesh(g, d.lit, glow()));
   g.userData.tip = { stone: 0.35, spear: 1.1, bow: 0.7, crossbow: 0.72, blunderbuss: 0.7, minigun: 0.8, rocket: 0.76, laser: 0.7, plasma: 0.56 }[id] || 0.6;
   return g;
 }
@@ -80,7 +80,7 @@ export function createWeaponPickup(id) {
     cyl(0.62, 0.72, 0.2, '#514a7a', [0, 0.1, 0], [0, 0, 0], 20), cyl(0.54, 0.56, 0.1, color, [0, 0.24, 0], [0, 0, 0], 20),
     cyl(0.42, 0.42, 0.04, '#ffffff', [0, 0.3, 0], [0, 0, 0], 20),
   ]));
-  addMesh(group, ped);
+  freeze(addMesh(group, ped));
   const spin = new THREE.Group(); group.add(spin);
   spin.position.y = 1.1;
   const w = createWeapon(id); w.scale.setScalar(1.25); w.rotation.x = -0.35; w.position.z = -0.12; spin.add(w);
@@ -112,7 +112,7 @@ export function createProjectile(id) {
   const geo = cached('shot' + id, () => merge((SHOTS[id] || SHOTS.stone)()));
   const solid = id === 'stone' || id === 'spear';
   const g = new THREE.Group();
-  addMesh(g, geo, solid ? toon() : glow());
+  freeze(addMesh(g, geo, solid ? toon() : glow()));
   if (id === 'plasma') g.add(glowSprite('#39e6ff', 0.9, 0.7));
   return g;
 }
