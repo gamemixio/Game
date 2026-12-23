@@ -1,0 +1,10 @@
+/* страницы политики и удаления аккаунта */
+:root { color-scheme: light dark; }
+body { margin: 0; font: 16px/1.55 system-ui, sans-serif; }
+main { max-width: 640px; margin: 0 auto; padding: 16px 18px 48px; overflow-wrap: break-word; }
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+select { font: inherit; font-size: 16px; padding: 4px 8px; }
+.bar a { padding: 8px 0; font-weight: 700; }
+.bar a::before { content: '\2190\00a0'; }
+h1 { font-size: 1.5em; line-height: 1.25; }
+h2 { font-size: 1.1em; margin-top: 1.5em; }

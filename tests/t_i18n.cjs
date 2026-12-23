@@ -52,6 +52,13 @@ async function layout({ name, code }) {
     for (const id of ['boss-bar', 'tutorial', 'warning']) ui.show(id, name === 'game');
     ui.hideToast();
     if (name === 'win') ui.text('win-title', i18n.t('ui.champion'));
+    // самые длинные надписи аккаунта и самый широкий ник
+    const longest = (keys) => keys.map((k) => i18n.t(k)).sort((a, b) => b.length - a.length)[0];
+    const put = (id, v) => { document.getElementById(id).textContent = v; };
+    if (name === 'nick') { put('nick-error', longest(['nick.bad', 'net.offline', 'net.limit', 'net.server', 'nick.empty'])); put('nick-label', longest(['nick.ok', 'net.retry', 'net.wait'])); put('nick-count', '20/20'); }
+    if (name === 'settings') { put('profile-nick', 'W'.repeat(20)); put('profile-code', 'WWWWWW'); put('copy-label', longest(['set.copy', 'set.copied'])); }
+    if (name === 'banned') put('banned-code', 'WWWWWW');
+    if (name === 'confirm') put('delete-error', i18n.t('net.offline'));
     if (name === 'lose') {
       const tips = ['zombie1', 'zombie2', 'boss1', 'boss2', 'fury', 'gate', 'skull', 'shop', 'obstacle'].map((k) => i18n.t('tip.' + k));
       ui.text('lose-tip', tips.sort((a, b) => b.length - a.length)[0]);
@@ -66,7 +73,7 @@ async function layout({ name, code }) {
   const bad = [];
   const root = document.getElementById('ui');
   const shown = (e) => e.checkVisibility({ visibilityProperty: true });
-  const scroller = (e) => e.closest('#levels-grid, #shop-list, #lang-list, .screen.dim, #screen-home, #screen-lang');
+  const scroller = (e) => e.closest('#levels-grid, #shop-list, #lang-list, .screen.dim, #screen-home, #screen-lang, #screen-nick, #screen-settings, #screen-banned, #screen-confirm');
   const range = document.createRange();
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const texts = [];
@@ -303,7 +310,7 @@ module.exports = [
     for (const code of CODES) {
       await setLang(page, code);
       const src = `(${layout.toString().replace('CYRILLIC_BANNED', String(LATIN.includes(code)))})`;
-      for (const name of ['home', 'levels', 'shop', 'lang', 'game', 'pause', 'win', 'lose']) {
+      for (const name of ['home', 'levels', 'shop', 'lang', 'game', 'pause', 'win', 'lose', 'nick', 'settings', 'banned', 'confirm']) {
         const res = await page.evaluate(`${src}(${JSON.stringify({ name, code })})`);
         for (const b of res) bad.push(`${code} ${name}: ${b}`);
       }

@@ -71,13 +71,14 @@ module.exports = [
     assert(s.upgrades.health === 0 && s.coins === 0);
     await page.evaluate(() => __game.giveCoins(40));
     await page.click('.shop-item[data-upgrade=health]');
+    await page.evaluate(() => __game.netIdle());
     s = await page.evaluate(() => __game.save());
     assert(s.upgrades.health === 1 && s.coins === 0, JSON.stringify(s));
     await page.click('#btn-shop-back'); await page.click('#btn-play');
     assert.strictEqual(await page.evaluate(() => __game.state().maxHp), 114);
     await page.evaluate(() => { __game.setPaused(true); }); await page.click('#btn-pause-home');
     await page.evaluate(() => __game.giveCoins(1e6)); await page.click('#btn-shop');
-    for (const k of ['damage', 'health', 'rate', 'magnet']) for (let i = 0; i < 14; i++) await page.evaluate((k) => document.querySelector(`.shop-item[data-upgrade=${k}]`).click(), k);
+    for (const k of ['damage', 'health', 'rate', 'magnet']) for (let i = 0; i < 14; i++) await page.evaluate(async (k) => { document.querySelector(`.shop-item[data-upgrade=${k}]`).click(); await __game.netIdle(); }, k);
     s = await page.evaluate(() => __game.save());
     assert.deepStrictEqual(s.upgrades, MAXUP);
     assert.strictEqual(await page.locator('.shop-item.maxed').count(), 4);
@@ -103,9 +104,16 @@ module.exports = [
     }
   }],
   ['localStorage недоступен (исключение при обращении) — игра работает', async ({ open }) => {
-    const { page } = await open({ init: () => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); } }) });
-    await page.click('#btn-shop'); await page.evaluate(() => __game.giveCoins(100));
+    const { page, fake } = await open({ account: false, init: () => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); } }) });
+    // аккаунт живёт в памяти, пока страница открыта
+    await page.fill('#nick-input', 'Приватный'); await page.click('#nick-submit');
+    await page.waitForFunction(() => __game.state().screen === 'home');
+    await page.evaluate(() => __game.netIdle());
+    fake.players.values().next().value.coins = 100;
+    await page.evaluate(() => __game.giveCoins(100));
+    await page.click('#btn-shop');
     await page.click('.shop-item[data-upgrade=damage]');
+    await page.evaluate(() => __game.netIdle());
     assert.strictEqual((await page.evaluate(() => __game.save())).upgrades.damage, 1);
     await page.click('#btn-shop-back'); await page.click('#btn-play');
     assert.strictEqual(await scr(page), 'game');

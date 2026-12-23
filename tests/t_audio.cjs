@@ -64,7 +64,7 @@ module.exports = [
       for (let level = 1; level <= 6; level++) for (const policy of ['smart', 'worst']) { __bot.run({ level, policy, side: 'sign', seed: 5 + level }); add(); }
       return [...all];
     });
-    await page.evaluate(() => { window.__snd.length = 0; __game.resetSave(); });
+    await page.evaluate(() => { window.__snd.length = 0; return __game.resetSave(); });
     await page.click('#btn-shop'); await page.click('.shop-item[data-upgrade=damage]');
     await page.evaluate(() => __game.giveCoins(100)); await page.click('.shop-item[data-upgrade=damage]');
     const ui = await page.evaluate(() => { document.querySelector('#btn-shop-back').click(); return [...window.__snd]; });

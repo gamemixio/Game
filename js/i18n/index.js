@@ -65,6 +65,7 @@ export function setLang(code) {
 export function applyI18n(root = document) {
   for (const e of root.querySelectorAll('[data-i18n]')) e.textContent = t(e.dataset.i18n);
   for (const e of root.querySelectorAll('[data-i18n-aria]')) e.setAttribute('aria-label', t(e.dataset.i18nAria));
+  for (const e of root.querySelectorAll('[data-i18n-ph]')) e.setAttribute('placeholder', t(e.dataset.i18nPh));
   document.documentElement.lang = current;
   document.title = t('ui.title');
   document.querySelector('meta[name="description"]')?.setAttribute('content', t('ui.description'));

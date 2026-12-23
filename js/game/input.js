@@ -9,7 +9,7 @@ export function initInput({ onDrag, onPrimary, onPause, onGesture }) {
   const unlock = () => onGesture();
   addEventListener('pointerdown', (e) => {
     unlock();
-    if (e.target.closest && e.target.closest('button, #screen-levels, #screen-shop, #screen-lang')) return;
+    if (e.target.closest && e.target.closest('button, a, input, #screen-levels, #screen-shop, #screen-lang, #screen-nick, #screen-settings, #screen-banned, #screen-confirm')) return;
     if (e.isPrimary) { fingers.clear(); id = null; } // других касаний нет: забыть потерянные
     fingers.set(e.pointerId, e.clientX);
     if (id === null) id = e.pointerId;
@@ -30,10 +30,12 @@ export function initInput({ onDrag, onPrimary, onPause, onGesture }) {
   addEventListener('pointercancel', up, { passive: true });
   addEventListener('pointerup', unlock, { passive: true });
   addEventListener('touchend', unlock, { passive: true });
-  addEventListener('contextmenu', (e) => e.preventDefault());
+  addEventListener('contextmenu', (e) => { if (!e.target.closest?.('input, #profile-code')) e.preventDefault(); });
 
   addEventListener('keydown', (e) => {
     unlock();
+    // в поле ввода клавиши печатают, а не управляют игрой; на ссылке Enter открывает ссылку
+    if (e.target.closest?.('input, a')) return;
     const c = e.code;
     if (c === 'ArrowLeft' || c === 'KeyA') { keys.left = true; e.preventDefault(); }
     else if (c === 'ArrowRight' || c === 'KeyD') { keys.right = true; e.preventDefault(); }

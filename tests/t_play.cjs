@@ -12,7 +12,7 @@ const win = (level) => [`уровень ${level}: достижима побед�
   return `забег+бой ${r.t} c, бой ${r.bossT} c`;
 }];
 const lose = (level) => [`уровень ${level}: достижимо поражение (плохие решения)`, async ({ open }) => {
-  const { page } = await open();
+  const { page } = await open({ save: { unlocked: level } }); // награду за закрытый уровень сервер не даёт
   const r = await page.evaluate((level) => __bot.run({ level, policy: 'worst', seed: 11 }), level);
   assert.strictEqual(r.screen, 'lose', JSON.stringify(r));
   assert(await page.locator('#btn-retry').isVisible());

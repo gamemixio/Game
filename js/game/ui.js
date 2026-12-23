@@ -2,7 +2,7 @@
 import { t, LANGS } from '../i18n/index.js';
 
 const $ = (id) => document.getElementById(id);
-const SCREENS = ['loading', 'home', 'levels', 'shop', 'lang', 'pause', 'win', 'lose'];
+const SCREENS = ['loading', 'home', 'levels', 'shop', 'lang', 'pause', 'win', 'lose', 'nick', 'settings', 'banned', 'confirm'];
 const cache = new Map();
 // отдельно тексты и картинки: ключи не склеиваются из строк каждый кадр
 const texts = new Map(), images = new Map();

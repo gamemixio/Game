@@ -192,9 +192,15 @@ module.exports = [
   }],
   ['отладочная панель: переход на любой уровень, сохранение не меняется', async ({ open }) => {
     const { page } = await open({ save: base({ unlocked: 2, stars: [1, 0, 0, 0, 0, 0], upgrades: MAXUP, coins: 5 }) });
-    await tap(page, 4);
-    assert.strictEqual(await page.locator('#debug').count(), 0);
-    await tap(page, 1);
+    // все пять нажатий одним вызовом: под нагрузкой между двумя вызовами проходит больше 600 мс
+    const after4 = await page.evaluate(() => {
+      const press = (k) => { for (let i = 0; i < k; i++) document.getElementById('home-level').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); };
+      press(4);
+      const n = document.querySelectorAll('#debug').length;
+      press(1);
+      return n;
+    });
+    assert.strictEqual(after4, 0);
     assert(await page.locator('#debug').isVisible());
     for (const b of await page.locator('#debug button').all()) {
       const r = await b.boundingBox();
@@ -216,6 +222,8 @@ module.exports = [
       await page.click('#debug-play');
       assert.strictEqual(await page.evaluate(() => __game.state().level), target);
       assert.strictEqual(await finish(page), 'win');
+      // пока карточка победы «выпрыгивает», клик по месту кнопки может попасть в соседнюю
+      await page.evaluate(() => Promise.all(document.querySelector('#screen-win .card').getAnimations().map((a) => a.finished)));
       await page.click('#btn-win-home');
       assert.deepStrictEqual(await page.evaluate(() => __game.save()), before);
     }

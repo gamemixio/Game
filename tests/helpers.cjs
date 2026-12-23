@@ -3,6 +3,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { chromium, devices } = require('playwright');
+const { Fake, playerFrom, SERVER } = require('./fake-server.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
@@ -26,12 +27,31 @@ function serve(root = ROOT) {
   })));
 }
 
-const launch = () => chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+// последнее правило: даже забытый перехват не пустит тест на настоящий сервер
+const launch = () => chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+  '--host-resolver-rules=MAP *.supabase.co ~NOTFOUND'] });
 const PIXEL = { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, locale: 'ru-RU' };
 
 // Открывает игру в новом контексте; собирает ошибки и внешние запросы.
-async function open(browser, server, { ctx = {}, init, save, sw = false, seed } = {}) {
+// account: false - без регистрации (экран ника). fake - своя заглушка сервера.
+// netErrors: тест сам устраивает сбои, сообщения браузера о них - не ошибки.
+async function open(browser, server, { ctx = {}, init, save, sw = false, seed, account = true, fake = new Fake(), netErrors = false, hooks = true } = {}) {
   const context = await browser.newContext({ ...PIXEL, serviceWorkers: sw ? 'allow' : 'block', ...ctx });
+  await context.route(SERVER + '/**', (route) => fake.handle(route).catch(() => {}));
+  let uid = null;
+  if (account) {
+    uid = fake.user();
+    fake.players.set(uid, playerFrom(save, uid));
+    const auth = { uid, access: `at.${uid}.1`, refresh: `rt.${uid}.1`, until: Date.now() + 36e5 };
+    await context.addInitScript(([a, p]) => {
+      if (sessionStorage.getItem('__account')) return;
+      try {
+        localStorage.setItem('levelupper.auth.v1', a);
+        localStorage.setItem('levelupper.account.v1', p);
+        sessionStorage.setItem('__account', '1');
+      } catch { /* тест без localStorage */ }
+    }, [JSON.stringify(auth), JSON.stringify({ uid, player: fake.players.get(uid) })]);
+  }
   if (save !== undefined) await context.addInitScript((s) => {
     if (!sessionStorage.getItem('__seeded')) { localStorage.setItem('levelupper.save.v1', s); sessionStorage.setItem('__seeded', '1'); }
   }, typeof save === 'string' ? save : JSON.stringify(save));
@@ -42,15 +62,27 @@ async function open(browser, server, { ctx = {}, init, save, sw = false, seed } 
   page.click = (s, o) => click(s, { force: true, ...o });
   const errors = [], external = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-  page.on('request', (r) => { const u = r.url(); if (!u.startsWith(server.url.replace('/Game/', '')) && !u.startsWith('data:') && !u.startsWith('blob:')) external.push(u); });
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !(netErrors && m.text().startsWith('Failed to load resource'))) errors.push('console: ' + m.text());
+  });
+  page.on('request', (r) => { const u = r.url(); if (!u.startsWith(server.url.replace('/Game/', '')) && !u.startsWith(SERVER + '/') && !u.startsWith('data:') && !u.startsWith('blob:')) external.push(u); });
   // под нагрузкой (несколько браузеров с программной графикой) загрузка бывает долгой
   await page.goto(server.url, { timeout: 120000 });
-  await page.waitForFunction(() => window.__game && window.__game.state().screen === 'home', null, { timeout: 120000 });
+  await page.waitForFunction((want) => window.__game && window.__game.state().screen === want, account ? 'home' : 'nick', { timeout: 120000 });
+  await page.evaluate(() => __game.netIdle()); // первая синхронизация не должна прийти посреди теста
   await page.evaluate(BOT);
+  if (uid && hooks) await page.evaluate(SERVER_HOOKS, [SERVER, uid]);
   if (seed) await page.evaluate((s) => __game.seed(s), seed);
-  return { context, page, errors, external, close: () => context.close() };
+  return { context, page, errors, external, fake, uid, close: () => context.close() };
 }
+
+// giveCoins и resetSave из тестов меняют и «сервер», иначе синхронизация вернула бы старое.
+const SERVER_HOOKS = ([url, uid]) => {
+  const g = window.__game, give = g.giveCoins, reset = g.resetSave;
+  const tell = (path, body) => fetch(url + path, { method: 'POST', body: JSON.stringify({ uid, ...body }) }).then(() => {});
+  g.giveCoins = (n) => { give(n); return tell('/__test/give', { n }); };
+  g.resetSave = async () => { await g.netIdle(); await tell('/__test/reset', {}); reset(); };
+};
 
 // Бот живёт в странице. Политики: smart (side: big|small|sign), idle, worst.
 const BOT = `(() => {
@@ -188,4 +220,4 @@ const FAKE_RAF = `(() => {
   }
 })()`;
 
-module.exports = { serve, launch, open, touch, BOT, FAKE_RAF, PIXEL, ROOT };
+module.exports = { serve, launch, open, touch, BOT, FAKE_RAF, PIXEL, ROOT, Fake, playerFrom, SERVER };

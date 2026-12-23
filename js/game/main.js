@@ -11,6 +11,8 @@ import { initInput } from './input.js';
 import { createRun, stepRun, upcoming, relabelGates } from './game.js';
 import { initFps, fpsFrame, toggleFps } from './fps.js';
 import { t, upper, lang, setLang, onLang, detect, applyI18n } from '../i18n/index.js';
+import * as account from '../net/account.js';
+import * as profile from './profile.js';
 
 const { Art } = world;
 const STEP = 1 / 60;
@@ -19,6 +21,14 @@ const STEP = 1 / 60;
 const MAX_FRAME = 0.25, STALL = 0.5;
 let screen = 'loading', run = null, level = 1, manual = false, acc = 0, last = 0, wake = null, skip = false;
 let tutorialOn = false, dragged = 0, tipKey = '', debugPanel = null;
+let confirmFrom = 'settings', buying = false;
+// Забеги, которыми управляли через window.__game, на сервер не уходят (кроме разработки на localhost).
+let scripted = false;
+const script = () => { if (location.hostname !== 'localhost') scripted = true; };
+
+// куда пускает аккаунт: без регистрации - только ник, в бане - только экран блокировки
+const gate = () => (!account.registered() ? 'nick' : account.banned() ? 'banned' : null);
+const ROOTS = ['home', 'nick', 'banned']; // на них «Назад» закрывает игру
 
 function setScreen(name) {
   screen = name;
@@ -40,15 +50,16 @@ function setScreen(name) {
 let guard = false, dropping = false;
 function syncHistory() {
   if (dropping) return;
-  if (screen !== 'home' && !guard) { history.pushState({ lu: 1 }, ''); guard = true; }
-  else if (screen === 'home' && guard) { dropping = true; history.back(); }
+  if (!ROOTS.includes(screen) && !guard) { history.pushState({ lu: 1 }, ''); guard = true; }
+  else if (ROOTS.includes(screen) && guard) { dropping = true; history.back(); }
 }
 function onBack() {
   guard = false;
   if (dropping) { dropping = false; syncHistory(); return; }
   if (screen === 'game') setPaused(true);
   else if (screen === 'pause') setPaused(false);
-  else if (screen !== 'home') goHome();
+  else if (screen === 'confirm') setScreen(confirmFrom);
+  else if (!ROOTS.includes(screen)) goHome();
   syncHistory();
 }
 
@@ -77,8 +88,42 @@ function goHome() {
   run = createRun(level);
   ui.text('home-coins', save.data.coins);
   homeInfo();
-  setScreen('home');
+  setScreen(gate() || 'home');
+  profile.paint();
   audio.playMusic('menu');
+  if (!account.syncing() && Date.now() - account.syncedAt > 30000) account.sync();
+}
+
+// Пришли новости от сервера или из другой вкладки: монеты, прокачка, бан, удаление.
+function accountChanged(kind) {
+  if (screen === 'loading') return;
+  if (kind === 'gone' || !account.registered()) {
+    if (screen !== 'nick' && screen !== 'lang') goHome();
+    return;
+  }
+  const s = save.data, before = s.unlocked + ':' + s.runSeed;
+  save.applyAccount(account.view());
+  profile.paint();
+  const free = !['banned', 'settings', 'confirm', 'lang'].includes(screen);
+  if (account.banned()) { if (free) setScreen('banned'); return; }
+  // зарегистрировали в другой вкладке или разбанили
+  if (screen === 'banned' || screen === 'nick') { goHome(); return; }
+  if (screen === 'home') {
+    // другой уровень на главном - другая картинка за кнопками
+    if (before !== s.unlocked + ':' + s.runSeed) goHome();
+    else { ui.text('home-coins', s.coins); homeInfo(); }
+  } else if (screen === 'shop') refreshShop();
+  else if (screen === 'levels') buildLevelList();
+}
+
+// Забег - в очередь на сервер.
+function report(result, collected, reward) {
+  if (run.debug || scripted || !account.registered()) return;
+  account.addRun({
+    level, result, coins: collected, duration: Math.round(run.t * 1000) / 1000,
+    progress: Math.max(0, Math.min(1, run.d / run.L.stopD)), stars: run.stars || 1, est: reward,
+  });
+  account.sync();
 }
 
 // рекорд - сколько уровней пройдено; показывается, когда открыт бесконечный режим
@@ -96,6 +141,7 @@ function homeInfo() {
 
 // debug - забег из отладочной панели: ничего не сохраняет
 function startLevel(n, debug = false) {
+  if (gate()) { goHome(); return; }
   level = Math.max(1, Math.min(MAX_LEVEL, n | 0 || 1));
   run = createRun(level, debug);
   acc = 0;
@@ -124,7 +170,7 @@ const TIPS = {
 
 // Награды и прогресс - в момент гибели босса или героя.
 function onResult(result) {
-  const s = save.data;
+  const s = save.data, collected = run.coins;
   if (result === 'win') {
     const ratio = run.hp / run.maxHp;
     run.stars = 1 + (ratio >= RULES.stars[1]) + (ratio >= RULES.stars[2]);
@@ -142,6 +188,7 @@ function onResult(result) {
   }
   s.coins += run.reward;
   save.persist();
+  report(result, collected, run.reward);
 }
 
 function winTitle() {
@@ -193,7 +240,11 @@ function setPaused(on) {
 
 function quitRun() {
   // монеты, собранные в забеге, не пропадают
-  if (run && run.coins && !run.debug) { save.data.coins += run.coins; run.coins = 0; save.persist(); }
+  if (run && run.coins && !run.debug) {
+    const coins = run.coins;
+    save.data.coins += coins; run.coins = 0; save.persist();
+    report('quit', coins, coins);
+  }
 }
 
 function openShop() {
@@ -204,14 +255,24 @@ function refreshShop() {
   ui.text('shop-coins', save.data.coins);
   ui.buildShop(SHOP, save.data, Art.ICONS, buy);
 }
-function buy(key) {
+// Покупка только через сервер: монеты списывает он.
+async function buy(key) {
   const s = save.data, item = SHOP[key], lvl = s.upgrades[key];
+  if (buying) return;
   if (lvl >= item.max || s.coins < item.prices[lvl]) { audio.play('deny'); return; }
-  s.coins -= item.prices[lvl];
-  s.upgrades[key]++;
-  save.persist();
-  audio.play('buy');
-  refreshShop();
+  buying = true;
+  try {
+    await account.buy(key);
+    audio.play('buy');
+  } catch (e) {
+    audio.play('deny');
+    if (screen === 'shop') {
+      ui.toast(t(e.kind === 'network' ? 'shop.offline' : e.code === 'NOT_ENOUGH_COINS' ? 'shop.pending'
+        : e.code === 'STALE' ? 'shop.changed' : 'net.server'), 'bad', { seconds: 2.4 });
+    }
+  }
+  buying = false;
+  accountChanged('state');
 }
 function openLevels() {
   setScreen('levels');
@@ -235,6 +296,7 @@ function buildLangList() {
     save.data.lang = code;
     save.persist();
     setLang(code);
+    account.sync();
   });
 }
 
@@ -242,6 +304,7 @@ function buildLangList() {
 function relabel() {
   applyI18n();
   ui.forget();
+  profile.paint();
   // надписи ворот на старом языке освобождаются, ворота на дороге - уже с новыми
   if (screen === 'game' || screen === 'pause' || screen === 'win' || screen === 'lose') relabelGates(run);
   else if (run) {
@@ -277,6 +340,7 @@ function bindButtons() {
   on('btn-levels', openLevels);
   on('btn-shop', openShop);
   on('btn-lang', openLangs);
+  on('btn-nick-lang', openLangs);
   on('btn-lang-back', goHome);
   on('btn-levels-back', goHome);
   on('btn-shop-back', goHome);
@@ -289,11 +353,26 @@ function bindButtons() {
   on('btn-retry', () => startLevel(level, run.debug));
   on('btn-lose-shop', openShop);
   on('btn-lose-home', goHome);
+  profile.init({
+    onHome: goHome,
+    onSettings: () => { setScreen('settings'); profile.paint(); account.sync(); },
+    onDelete: (from) => { confirmFrom = from; setScreen('confirm'); },
+    onBack: () => setScreen(confirmFrom),
+    onCheck: () => account.sync(),
+    onRegistered: () => {
+      // начинаем с нуля: стираем только теперь, когда сервер подтвердил регистрацию
+      save.resetProgress();
+      save.applyAccount(account.view());
+      goHome();
+      account.sync();
+    },
+    onDeleted: () => { save.resetProgress(); goHome(); },
+  });
   for (const id of ['btn-music', 'btn-pause-music']) on(id, () => toggle('music'));
   for (const id of ['btn-sound', 'btn-pause-sound']) on(id, () => toggle('sound'));
 }
 
-const PRIMARY = { home: 'btn-play', pause: 'btn-resume', win: 'btn-next', lose: 'btn-retry', shop: 'btn-shop-back', lang: 'btn-lang-back' };
+const PRIMARY = { home: 'btn-play', pause: 'btn-resume', win: 'btn-next', lose: 'btn-retry', shop: 'btn-shop-back', lang: 'btn-lang-back', settings: 'btn-settings-back' };
 function onPrimary() {
   if (screen === 'levels') { startLevel(save.data.unlocked); return; }
   ui.el(PRIMARY[screen])?.click();
@@ -301,7 +380,8 @@ function onPrimary() {
 function onPauseKey() {
   if (screen === 'game') setPaused(true);
   else if (screen === 'pause') setPaused(false);
-  else if (screen === 'shop' || screen === 'levels' || screen === 'lang') goHome();
+  else if (screen === 'shop' || screen === 'levels' || screen === 'lang' || screen === 'settings') goHome();
+  else if (screen === 'confirm') setScreen(confirmFrom);
 }
 
 function onDrag(dx) {
@@ -356,7 +436,7 @@ function frame(now) {
   // гул луча только пока он бьёт: пауза, смерть и выход его глушат
   audio.beam(screen === 'game' && !!run && run.beamOn && !run.over);
   const frozen = screen === 'pause';
-  const preview = screen === 'home' || screen === 'shop' || screen === 'levels' || screen === 'lang';
+  const preview = !frozen && screen !== 'game' && screen !== 'win' && screen !== 'lose';
   world.render(run, frozen ? 0 : Math.min(0.1, dt), preview, manual ? 1 : Math.min(1, acc / STEP));
 }
 
@@ -374,19 +454,22 @@ function expose() {
         heat: r?.heat ?? 0, cooling: (r?.coolT ?? 0) > 0, beam: !!r?.beamOn,
       };
     },
-    start: (n) => startLevel(n),
+    start: (n) => { script(); startLevel(n); },
     setPaused,
-    manual(on) { manual = !!on; acc = 0; },
+    manual(on) { script(); manual = !!on; acc = 0; },
     step(dt = STEP) {
+      script();
       let left = Math.min(10, Math.max(0, dt));
       while (left > 1e-6) { const h = Math.min(STEP, left); step(h); left -= h; }
       if (screen === 'game') updateHud();
     },
-    setTargetX(x) { if (run && Number.isFinite(x)) run.targetX = Math.max(-HERO.maxX, Math.min(HERO.maxX, x)); },
+    setTargetX(x) { script(); if (run && Number.isFinite(x)) run.targetX = Math.max(-HERO.maxX, Math.min(HERO.maxX, x)); },
     upcoming: () => (run ? upcoming(run) : []),
-    resetSave() { save.reset(); applyLang(); soundButtons(); goHome(); },
+    resetSave() { script(); save.reset(); applyLang(); soundButtons(); goHome(); },
+    netIdle: () => account.idle(),
     save: () => save.copy(),
     giveCoins(n) {
+      script(); // только на этом телефоне: сервер вернёт свой баланс
       save.data.coins = Math.max(0, save.data.coins + (n | 0));
       save.persist();
       ui.text('home-coins', save.data.coins);
@@ -401,6 +484,7 @@ function expose() {
 
 function boot() {
   save.load();
+  account.init({ lang, onChange: accountChanged });
   applyLang();
   applyI18n(); // и экран загрузки уже на нужном языке
   onLang(relabel);
@@ -423,12 +507,21 @@ function load() {
   initInput({ onDrag, onPrimary, onPause: onPauseKey, onGesture: () => audio.unlock() });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { setPaused(true); audio.suspend(); world.watchFps(0, false); }
-    else { audio.resume(); if (screen === 'game') requestWake(); }
+    else { audio.resume(); if (screen === 'game') requestWake(); account.sync(); }
     last = performance.now();
   });
   addEventListener('popstate', onBack);
+  addEventListener('online', () => account.sync());
+  addEventListener('storage', (e) => { if (account.isAccountKey(e.key)) accountChanged('state'); });
+  // повторы: несданные забеги, ожидание разбана; на главном - раз в минуту
+  setInterval(() => {
+    if (document.hidden) return;
+    const age = Date.now() - account.syncedAt;
+    if (account.banned() || account.pending() ? age > 15000 : screen === 'home' && age > 60000) account.sync();
+  }, 5000);
   expose();
-  goHome();
+  if (account.registered()) save.applyAccount(account.view());
+  goHome(); // он же начинает синхронизацию
   requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});

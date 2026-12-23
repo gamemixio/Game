@@ -260,6 +260,39 @@ img { -webkit-user-drag: none; pointer-events: none; display: block; }
 #lose-tip { font: 800 calc(var(--u) * 18)/1.3 var(--font); text-align: center; color: #57437f; }
 #screen-lose .card { gap: calc(var(--u) * 13); }
 
+/* аккаунт: ник, профиль, блокировка, удаление */
+.btn.red { --c1: #ff8a7a; --c2: #ee3b54; --edge: #a81f36; }
+.btn:disabled { filter: saturate(.3) brightness(.85); }
+.home-top { position: relative; }
+#btn-profile { position: absolute; right: 0; top: calc(100% + 8px + var(--u) * 6); z-index: 1; }
+#screen-home .logo-wrap { --spark2: none; } /* правая искра логотипа пряталась за кнопкой профиля */
+#screen-nick { justify-content: flex-start; gap: calc(var(--u) * 10); padding-bottom: calc(var(--sab) + 12px); overflow-y: auto; touch-action: pan-y; }
+.nick-top { width: 100%; max-width: 520px; display: flex; justify-content: flex-end; flex: none; }
+#nick-form { width: 100%; max-width: calc(var(--u) * 340); display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 10); flex: none; }
+.screen-title { text-align: center; font-size: calc(var(--u) * 30); line-height: 1.2; -webkit-text-stroke: calc(var(--u) * 7) var(--ink); paint-order: stroke fill; }
+#nick-input { pointer-events: auto; touch-action: manipulation; -webkit-user-select: text; user-select: text; width: 100%; min-height: 54px; padding: 6px 14px; text-align: center; font: 900 max(16px, calc(var(--u) * 23)) var(--font); color: var(--ink); background: #fff; border: 3px solid var(--ink); border-radius: calc(var(--u) * 20); box-shadow: inset 0 4px 0 rgba(36,28,61,.12); outline: none; }
+#nick-input:focus { box-shadow: 0 0 0 4px #ffd23f, 0 0 0 7px var(--ink); }
+#nick-count { font-size: max(12px, calc(var(--u) * 14)); opacity: .85; }
+#nick-count.over { color: #ff8a9a; opacity: 1; }
+#nick-error { min-height: 2.5em; text-align: center; font: 800 max(13px, calc(var(--u) * 16))/1.25 var(--font); color: #ffd23f; }
+.note { max-width: calc(var(--u) * 340); text-align: center; font: 800 max(12px, calc(var(--u) * 14))/1.3 var(--font); opacity: .85; flex: none; }
+.privacy-link { pointer-events: auto; flex: none; padding: 8px; text-align: center; font: 800 max(13px, calc(var(--u) * 15)) var(--font); color: #8fe8ff; }
+.card .privacy-link { color: #2b5fc0; }
+#nick-form .note { margin-top: calc(var(--u) * 6); }
+/* в мастерской сообщение о покупке - под списком, а не поверх цен */
+#ui:has(#screen-shop:not(.hidden)) #toast { top: 76%; }
+@media (max-height: 520px) { #ui:has(#screen-shop:not(.hidden)) #toast { top: 87%; } }
+#screen-settings, #screen-banned, #screen-confirm { overflow-y: auto; touch-action: pan-y; }
+#screen-banned, #screen-confirm { justify-content: safe center; }
+#screen-settings .card, #screen-banned .card, #screen-confirm .card { flex: none; padding-top: calc(var(--u) * 24); }
+.card-title { text-align: center; font-size: calc(var(--u) * 26); line-height: 1.2; }
+.card-text { text-align: center; font: 800 calc(var(--u) * 16)/1.35 var(--font); color: #57437f; }
+.card-error { text-align: center; font: 800 calc(var(--u) * 15)/1.3 var(--font); color: #c0392b; }
+.card-error:empty { display: none; }
+#profile-name { max-width: 100%; text-align: center; font-size: calc(var(--u) * 26); line-height: 1.3; overflow-wrap: anywhere; }
+.profile-id { font-size: calc(var(--u) * 18); }
+#profile-code, #banned-code { pointer-events: auto; -webkit-user-select: text; user-select: text; }
+
 /* длинные слова в переводах (русский вид не меняется) */
 html:not([lang=ru]) .btn.huge { font-size: calc(var(--u) * 32); gap: calc(var(--u) * 8); }
 html:not([lang=ru]) #toast.epic { font-size: calc(var(--u) * 39); }

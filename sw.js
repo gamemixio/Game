@@ -1,5 +1,5 @@
 // Сервис-воркер: сначала сеть (чтобы доходили обновления), запас из кэша для игры без интернета.
-const CACHE = 'levelupper-v8';
+const CACHE = 'levelupper-v9';
 const FILES = [
   './',
   './assets/app-icon-192.png',
@@ -46,7 +46,10 @@ const FILES = [
   './assets/icons/weapon-stone.svg',
   './assets/icons/xp.svg',
   './assets/icons/zombie.svg',
+  './assets/icons/user.svg',
+  './css/page.css',
   './css/style.css',
+  './delete.html',
   './index.html',
   './js/art/boss.js',
   './js/art/env.js',
@@ -90,7 +93,16 @@ const FILES = [
   './js/i18n/ru.js',
   './js/i18n/tr.js',
   './js/i18n/uk.js',
+  './js/net/account.js',
+  './js/net/auth.js',
+  './js/net/http.js',
+  './js/net/store.js',
+  './js/game/nick.js',
+  './js/game/profile.js',
+  './js/pages/legal.js',
+  './js/version.js',
   './manifest.webmanifest',
+  './privacy.html',
   './vendor/addons/geometries/RoundedBoxGeometry.js',
   './vendor/addons/utils/BufferGeometryUtils.js',
   './vendor/three.module.min.js',

@@ -44,7 +44,8 @@ try { var l; try { l = JSON.parse(localStorage.getItem('levelupper.save.v1')).la
           <text x="180" y="208" textLength="320" lengthAdjust="spacingAndGlyphs" fill="#fff" stroke="#fff" stroke-width="11">UPPER</text>
           <text x="180" y="208" textLength="320" lengthAdjust="spacingAndGlyphs" fill="url(#lg-b)">UPPER</text>
         </g>
-        <path d="M54 60l6 15 15 6-15 6-6 15-6-15-15-6 15-6zM312 46l5 12 12 5-12 5-5 12-5-12-12-5 12-5z" fill="#fff" stroke="#241c3d" stroke-width="5" paint-order="stroke"/>
+        <path d="M54 60l6 15 15 6-15 6-6 15-6-15-15-6 15-6z" fill="#fff" stroke="#241c3d" stroke-width="5" paint-order="stroke"/>
+        <path style="display:var(--spark2,inline)" d="M312 46l5 12 12 5-12 5-5 12-5-12-12-5 12-5z" fill="#fff" stroke="#241c3d" stroke-width="5" paint-order="stroke"/>
       </g>
     </symbol>
   </defs>
@@ -88,6 +89,7 @@ try { var l; try { l = JSON.parse(localStorage.getItem('levelupper.save.v1')).la
 
   <section id="screen-home" class="screen hidden">
     <div class="home-top">
+      <button id="btn-profile" class="btn square purple" aria-label="Профиль" data-i18n-aria="set.title"><img src="./assets/icons/user.svg" alt=""></button>
       <div class="pill coins big"><img src="./assets/icons/coin.svg" alt=""><span id="home-coins">0</span></div>
       <div class="row">
         <button id="btn-lang" class="btn square purple" aria-label="Язык" data-i18n-aria="ui.language"><img src="./assets/icons/globe.svg" alt=""></button>
@@ -168,6 +170,55 @@ try { var l; try { l = JSON.parse(localStorage.getItem('levelupper.save.v1')).la
       <button id="btn-retry" class="btn huge green"><img src="./assets/icons/retry.svg" alt=""><span data-i18n="ui.again">ЕЩЁ РАЗ</span></button>
       <button id="btn-lose-shop" class="btn wide orange"><img src="./assets/icons/shop.svg" alt=""><span data-i18n="ui.shop">Мастерская</span></button>
       <button id="btn-lose-home" class="btn wide blue"><img src="./assets/icons/home.svg" alt=""><span data-i18n="ui.home">Домой</span></button>
+    </div>
+  </section>
+
+  <section id="screen-nick" class="screen solid hidden">
+    <div class="nick-top"><button id="btn-nick-lang" class="btn square purple" aria-label="Язык" data-i18n-aria="ui.language"><img src="./assets/icons/globe.svg" alt=""></button></div>
+    <form id="nick-form" novalidate>
+      <label for="nick-input" class="screen-title" data-i18n="nick.title">Придумайте ник</label>
+      <input id="nick-input" type="text" dir="auto" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" data-i18n-ph="nick.placeholder">
+      <div id="nick-count">0/20</div>
+      <div id="nick-error" role="alert"></div>
+      <button id="nick-submit" type="submit" class="btn huge green"><span id="nick-label"></span></button>
+    </form>
+    <p class="note" data-i18n="nick.hint"></p>
+    <a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener" data-i18n="set.privacy"></a>
+  </section>
+
+  <section id="screen-settings" class="screen solid hidden">
+    <header class="screen-head">
+      <button id="btn-settings-back" class="btn square blue" aria-label="Назад" data-i18n-aria="ui.back"><img src="./assets/icons/back.svg" alt=""></button>
+      <h2 data-i18n="set.title">Профиль</h2><span class="head-gap"></span>
+    </header>
+    <div class="card profile-card">
+      <div id="profile-name"><bdi id="profile-nick"></bdi></div>
+      <div class="profile-id">ID: <bdi id="profile-code"></bdi></div>
+      <button id="btn-copy" class="btn wide blue"><span id="copy-label"></span></button>
+      <a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener" data-i18n="set.privacy"></a>
+      <button id="btn-delete" class="btn wide red"><span data-i18n="set.delete"></span></button>
+    </div>
+  </section>
+
+  <section id="screen-banned" class="screen solid hidden">
+    <div class="card">
+      <div class="card-title" data-i18n="ban.title"></div>
+      <img class="lose-face" src="./assets/icons/lock.svg" alt="">
+      <p class="card-text" data-i18n="ban.text"></p>
+      <div class="profile-id">ID: <bdi id="banned-code"></bdi></div>
+      <button id="btn-banned-check" class="btn wide green"><span data-i18n="ban.check"></span></button>
+      <button id="btn-banned-delete" class="btn wide red"><span data-i18n="set.delete"></span></button>
+      <a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener" data-i18n="set.privacy"></a>
+    </div>
+  </section>
+
+  <section id="screen-confirm" class="screen solid hidden">
+    <div class="card">
+      <div class="card-title" data-i18n="del.title"></div>
+      <p class="card-text" data-i18n="del.text"></p>
+      <div id="delete-error" class="card-error" role="alert"></div>
+      <button id="btn-delete-no" class="btn wide blue"><span data-i18n="del.no"></span></button>
+      <button id="btn-delete-yes" class="btn wide red"><span data-i18n="del.yes"></span></button>
     </div>
   </section>
 

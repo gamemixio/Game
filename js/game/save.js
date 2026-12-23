@@ -17,7 +17,7 @@ const int = (v, a, b, d) => (Number.isFinite(v) ? Math.min(b, Math.max(a, Math.f
 function sanitize(raw) {
   const d = fresh();
   if (!raw || typeof raw !== 'object') return d;
-  d.coins = int(raw.coins, 0, 1e9, 0);
+  d.coins = int(raw.coins, 0, 1e12, 0);
   if (Array.isArray(raw.stars)) d.stars = d.stars.map((_, i) => int(raw.stars[i], 0, 3, 0));
   d.unlocked = int(raw.unlocked, 1, MAX_LEVEL, 1);
   // дальше 6-го - только после победы на нём; старое сохранение с пройденным 6-м открывает 7-й
@@ -46,4 +46,21 @@ export function persist() {
   try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* приватный режим */ }
 }
 export function reset() { data = fresh(); persist(); return data; }
+
+// новый аккаунт начинает с нуля; настройки остаются
+export function resetProgress() {
+  const { music, sound, lang } = data;
+  data = { ...fresh(), music, sound, lang };
+  persist();
+}
+
+// состояние аккаунта (сервер + несданные забеги)
+export function applyAccount(v) {
+  data.coins = int(v.coins, 0, 1e12, 0);
+  data.unlocked = int(v.unlocked, 1, MAX_LEVEL, 1);
+  data.stars = data.stars.map((_, i) => int(v.stars?.[i], 0, 3, 0));
+  for (const k in data.upgrades) data.upgrades[k] = int(v.upgrades?.[k], 0, SHOP[k].max, 0);
+  data.runSeed = int(v.runSeed, 1, 0x7fffffff, data.runSeed);
+  persist();
+}
 export const copy = () => JSON.parse(JSON.stringify(data));
