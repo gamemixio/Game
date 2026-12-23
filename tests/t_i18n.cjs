@@ -199,7 +199,8 @@ module.exports = [
     const old = { coins: 77, unlocked: 3, stars: [3, 2, 0, 0, 0, 0], upgrades: { damage: 1, health: 0, rate: 0, magnet: 0 }, music: false, sound: true };
     const { page } = await open({ save: old, ctx: { locale: 'de-DE' } });
     const kept = await page.evaluate(() => __game.save());
-    assert.deepStrictEqual({ ...kept, lang: undefined }, { ...old, lang: undefined, seen: [] });
+    assert(kept.runSeed > 0);
+    assert.deepStrictEqual({ ...kept, lang: undefined, runSeed: undefined }, { ...old, lang: undefined, seen: [], runSeed: undefined });
     assert.strictEqual(kept.lang, '');
     await page.click('#btn-lang');
     assert.strictEqual(await page.locator('#lang-list button.lang-item').count(), 10);

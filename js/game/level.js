@@ -1,5 +1,6 @@
 // Строит список объектов уровня из сегментов config. d - дистанция от старта (z = -d).
-import { LEVELS, RULES, WEAPONS, ZOMBIE, HERO, weaponsOf } from './config.js';
+import { RULES, WEAPONS, ZOMBIE, HERO, weaponsOf } from './config.js';
+import { defOf } from './endless.js';
 import { obstacleRows } from './obstacles.js';
 import { sizeCrowd, bossHp } from './risk.js';
 import { t } from '../i18n/index.js';
@@ -88,9 +89,10 @@ function withBosses(def, weapons) {
   return { ...def, boss: foe(def.boss), mini: foe(def.mini) };
 }
 
-export function buildLevel(n) {
-  const weapons = weaponsOf(n);
-  const def = withBosses(LEVELS[n - 1], weapons);
+export function buildLevel(n, runSeed = 1) {
+  const base = defOf(n, runSeed);
+  const weapons = base.weapons || weaponsOf(n);
+  const def = withBosses(base, weapons);
   const items = [], forks = [], minis = [];
   let d = 16;
   for (const seg of def.segments) {
@@ -137,7 +139,7 @@ export function buildLevel(n) {
       const mini = { kind: 'mini', d };
       minis.push(mini);
       items.push(mini);
-      d += 22;
+      d += 22 + (a || 0); // a - добавочный отступ после боя
     }
   }
   const length = Math.ceil(d + 8);

@@ -1,8 +1,9 @@
 // Забег по уровню: состояние и шаг логики (одинаковый для игры и тестов).
-import { HERO, RULES, ZOMBIE, WEAPONS, OBSTACLE } from './config.js';
+import { HERO, RULES, ZOMBIE, WEAPONS, OBSTACLE, LEVELS } from './config.js';
 import { buildLevel, resolveFork, gateLabel } from './level.js';
+import { levelSeed } from './endless.js';
 import { obstacleD, obstacleX, spikesUp, collides, sweep, halfWidth } from './obstacles.js';
-import { rand } from './rng.js';
+import { rand, seed } from './rng.js';
 import * as world from './world.js';
 import * as audio from './audio.js';
 import * as ui from './ui.js';
@@ -18,15 +19,17 @@ import { t, upper } from '../i18n/index.js';
 const { Art } = world;
 let runSeq = 0;
 
-export function createRun(level) {
+export function createRun(level, debug = false) {
   world.releaseAll();
-  const L = buildLevel(level);
-  world.setEnvironment(L.def.theme, L.length);
+  // уровни 7+: повтор после проигрыша - та же раскладка
+  if (level > LEVELS.length) seed(levelSeed(data.runSeed, level));
+  const L = buildLevel(level, data.runSeed);
+  world.setEnvironment(L.def.theme, L.length, L.def.fog);
   world.resetHero();
   const run = {
-    id: ++runSeq, level, L, d: 0, x: 0, vx: 0, targetX: 0, phase: 'run', over: null, endT: 0, ended: false,
+    id: ++runSeq, level, debug, L, d: 0, x: 0, vx: 0, targetX: 0, phase: 'run', over: null, endT: 0, ended: false,
     hp: maxHpFor(1), maxHp: maxHpFor(1), heroLevel: 1, xp: 0, era: 0, weapon: L.def.start,
-    cooldown: 0.4, dmgMult: 1, rateMult: 1, x2: 0, coins: 0, kills: 0, t: 0,
+    cooldown: 0.4, dmgMult: L.def.charge || 1, rateMult: L.def.charge || 1, x2: 0, coins: 0, kills: 0, t: 0,
     slow: 0, hitstop: 0, shake: 0, warnT: 0, cause: '', miniIdx: 0,
     idx: 0, forkIdx: 0, side: 0, forkHint: -1,
     heat: 0, coolT: 0, beam: null, beamOn: false, bolt: createBoltState(), fx: [],
@@ -183,7 +186,7 @@ function materialize(run) {
   if (!run.boss) {
     const mini = run.L.minis[run.miniIdx];
     if (mini && mini.d < near) spawnBoss(run, true, mini.d + RULES.miniGap);
-    else if (!mini && run.L.bossD < near + 30) spawnBoss(run, false, run.L.bossD);
+    else if (!mini && run.L.def.boss && run.L.bossD < near + 30) spawnBoss(run, false, run.L.bossD);
   }
 }
 
@@ -205,7 +208,9 @@ function warnSection(run, o) {
   if (ahead >= WARN_NEAR) {
     // ждём, пока пройдут сообщения - и те, что вот-вот появятся у ворот и оружия
     const soon = (d) => d - run.d < WARN_CLEAR && d >= run.d;
-    if (ahead > WARN_FAR || run.toastT > 0
+    // ряды за мини-боссом - только после боя с ним
+    const mini = run.L.minis[run.miniIdx];
+    if (ahead > WARN_FAR || (mini && o.d > mini.d) || run.toastT > 0
       || run.gates.some((g) => !g.done && soon(g.d)) || run.pickups.some((w) => !w.done && soon(w.d))) return false;
     audio.play('warn');
     if (!run.silent) ui.warnSign(t('toast.obstacle'));
@@ -339,7 +344,7 @@ const FORK_TOP = '44%';
 function announceFork(run, fork) {
   audio.play('fork');
   const id = run.L.def.unlock;
-  if (!data.seen.includes(id) && fork.sides.some((s) => s.weaponId === id)) {
+  if (!run.debug && !data.seen.includes(id) && fork.sides.some((s) => s.weaponId === id)) {
     data.seen.push(id);
     persist();
     ui.toast(t('toast.newWeapon', { w: upper(t('weapon.' + id)) }), 'epic', { seconds: 1.6, top: FORK_TOP });
@@ -369,6 +374,14 @@ export function stepRun(run, dt, onResult, onEnd) {
       run.d = mini.d; run.phase = 'mini';
       if (!run.boss) spawnBoss(run, true, mini.d + RULES.miniGap);
       engageBoss(run);
+    } else if (!mini && run.d >= run.L.stopD && !run.L.def.boss) {
+      // уровень без босса: финиш
+      run.d = run.L.stopD;
+      run.over = 'win';
+      run.endT = 2;
+      audio.play('boss_die');
+      world.confetti(run.x, 3, run.d, 120);
+      ui.toast(t('toast.finish'), 'epic');
     } else if (!mini && run.d >= run.L.stopD) {
       run.d = run.L.stopD; run.phase = 'arena';
       if (!run.boss) spawnBoss(run, false, run.L.bossD);

@@ -231,16 +231,19 @@ module.exports = [
     const { page } = await open();
     const visible = () => page.evaluate(() => { const e = document.getElementById('fps'); return !!e && e.style.display !== 'none'; });
     const taps = async (n) => { for (let i = 0; i < n; i++) await page.click('#home-level'); };
+    // пять нажатий открывают отладочную панель, счётчик включается кнопкой на ней
+    const toggle = async () => { await taps(5); await page.click('#debug-fps'); await page.click('#debug-close'); };
     await taps(4);
     assert.strictEqual(await visible(), false);
+    assert.strictEqual(await page.locator('#debug').count(), 0);
     await page.waitForTimeout(800);
-    await taps(5);
+    await toggle();
     assert.strictEqual(await visible(), true);
     await page.waitForFunction(() => /fps.*p95.*max.*dc/.test(document.getElementById('fps').textContent));
     await page.reload();
     await page.waitForFunction(() => window.__game?.state().screen === 'home');
     assert.strictEqual(await visible(), true);
-    await taps(5);
+    await toggle();
     assert.strictEqual(await visible(), false);
     assert.strictEqual(await page.evaluate(() => __game.state().screen), 'home');
   }],

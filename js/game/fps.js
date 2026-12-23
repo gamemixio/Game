@@ -1,4 +1,4 @@
-// Счётчик FPS: включается пятью быстрыми нажатиями на «Уровень N» на главном экране.
+// Счётчик FPS: включается из отладочной панели (debug.js).
 const KEY = 'levelupper.fps';
 const SIZE = 240;
 const gaps = new Float32Array(SIZE), stamps = new Float64Array(SIZE), sorted = new Float32Array(SIZE);
@@ -22,20 +22,11 @@ function set(value) {
   head = count = 0;
 }
 
-export function initFps(rendererInfo, target) {
+export function initFps(rendererInfo) {
   info = rendererInfo;
-  let taps = 0, last = 0;
-  if (target) {
-    target.style.pointerEvents = 'auto';
-    target.style.touchAction = 'manipulation';
-    target.addEventListener('pointerdown', (e) => {
-      taps = e.timeStamp - last < 600 ? taps + 1 : 1;
-      last = e.timeStamp;
-      if (taps === 5) { taps = 0; set(!on); }
-    });
-  }
   if (read()) set(true);
 }
+export const toggleFps = () => set(!on);
 
 // gap - время между кадрами, мс. Текст обновляется дважды в секунду.
 export function fpsFrame(now, gap) {

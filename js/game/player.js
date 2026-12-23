@@ -120,7 +120,7 @@ export function collectOrb(run, type) {
     audio.play('orb');
     world.burst(run.x, 1, run.d, 0x55d8ff, 5, 3, 0.16);
   } else if (type === 'coin') {
-    run.coins += RULES.coinsPerCoin;
+    run.coins += run.L.def.coinsPer || RULES.coinsPerCoin;
     audio.play('coin');
     world.burst(run.x, 1, run.d, 0xffcf30, 6, 3, 0.16);
   } else if (type === 'heart') {

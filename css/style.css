@@ -197,6 +197,28 @@ img { -webkit-user-drag: none; pointer-events: none; display: block; }
 .level-weapon { position: absolute; top: calc(var(--u) * 6); right: calc(var(--u) * 6); width: calc(var(--u) * 40); height: calc(var(--u) * 40); background: center / contain no-repeat; pointer-events: none; filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff); }
 .level-card.locked .level-weapon { filter: brightness(0); opacity: .75; }
 
+/* бесконечный режим: карточка, рекорд, модификатор */
+.level-card.endless { --a: #ffd23f; --b: #e0701c; grid-column: 1 / -1; height: calc(var(--u) * 96); flex-direction: row; gap: calc(var(--u) * 12); padding: 0 calc(var(--u) * 14); }
+.endless-sign { font-size: calc(var(--u) * 64); line-height: 1; -webkit-text-stroke: calc(var(--u) * 9) var(--ink); paint-order: stroke fill; }
+.level-card.endless .level-name { font-size: calc(var(--u) * 19); margin-top: 0; }
+.level-card.endless .level-record { font-size: calc(var(--u) * 14); text-shadow: 0 2px 0 var(--ink); }
+.level-card.endless .level-record:empty { display: none; }
+/* знак слева, название и рекорд друг под другом - длинные названия не ломаются по буквам и не лезут под замок */
+.level-card.endless { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; align-items: center; row-gap: calc(var(--u) * 2); }
+.level-card.endless .endless-sign { grid-row: 1 / span 2; }
+.level-card.endless.locked { padding-right: calc(var(--u) * 58); }
+.level-card.endless.locked .level-name { grid-row: 1 / span 2; margin-top: 0; }
+.level-card.endless.locked::after { width: calc(var(--u) * 40); height: calc(var(--u) * 40); top: calc(var(--u) * 28); right: calc(var(--u) * 14); }
+.home-record { flex: none; margin: calc(var(--u) * -8) 0 calc(var(--u) * 6); font-size: calc(var(--u) * 14); text-shadow: 0 2px 0 var(--ink), 0 0 4px var(--ink); }
+.home-mod { flex: none; max-width: 92%; margin-bottom: calc(var(--u) * 10); padding: calc(var(--u) * 3) calc(var(--u) * 12); text-align: center; font-size: calc(var(--u) * 13); line-height: 1.2; background: rgba(36,28,61,.82); border-radius: calc(var(--u) * 12); color: #8fe8ff; }
+.result-note { font: 900 calc(var(--u) * 19)/1.2 var(--font); text-align: center; color: #e0571c; }
+/* с рекордом низ главного экрана плотнее, чтобы плашки не закрывали героя */
+#screen-home:has(.home-record:not(.hidden)) { padding-bottom: calc(var(--sab) + 10px); }
+.home-record:not(.hidden) { margin: calc(var(--u) * -10) 0 calc(var(--u) * 2); }
+.home-record:not(.hidden) ~ .home-mod { margin-bottom: calc(var(--u) * 8); padding-block: calc(var(--u) * 1); }
+.home-record:not(.hidden) ~ .home-bottom { margin-top: calc(var(--u) * 13); }
+@media (max-height: 620px) { .home-record:not(.hidden) ~ .home-bottom .btn.wide { height: 50px; } }
+
 /* выбор языка */
 #lang-list { width: 100%; max-width: calc(var(--u) * 390); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: max-content; gap: calc(var(--u) * 16); overflow-y: auto; touch-action: pan-y; padding: calc(var(--u) * 14) 4px 12px; margin-top: calc(var(--u) * 6); min-height: 0; }
 .lang-item { pointer-events: auto; cursor: pointer; touch-action: manipulation; min-width: 0; min-height: max(56px, calc(var(--u) * 84)); padding: 0 calc(var(--u) * 6); font: 900 calc(var(--u) * 25)/1.15 var(--font); color: #fff; -webkit-text-stroke: calc(var(--u) * 5) var(--ink); paint-order: stroke fill; background: linear-gradient(#6fd0ff, #2b86f5); border: 3px solid var(--ink); border-radius: calc(var(--u) * 22); box-shadow: inset 0 3px 0 rgba(255,255,255,.5), 0 6px 0 var(--ink); }

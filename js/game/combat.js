@@ -57,8 +57,9 @@ export function addZombie(run, it) {
   const t = ZOMBIE[it.type];
   const hp = run.L.def.zombieHp * t.hp;
   const h = world.acquire('zombie:' + it.type, () => Art.createZombie(it.type));
+  const speed = t.speed * (run.L.def.zombieSpeed || 1);
   run.zombies.push({
-    id: ++zid, type: it.type, x: it.x, d: it.d, lane: it.lane, hp, r: t.r, speed: t.speed,
+    id: ++zid, type: it.type, x: it.x, d: it.d, lane: it.lane, hp, r: t.r, base: speed, speed,
     awake: false, dead: false, push: 0, chill: 0, chillT: 0, ice: 0, thaw: 0, frost: 0, h,
   });
 }
@@ -75,14 +76,14 @@ export function updateZombies(run, dt) {
     if (z.ice > 0 && (z.ice -= dt) <= 0) { z.thaw = THAW; z.chillT = THAW; } // оттаявший ещё замедлен
     if (z.chillT > 0 && (z.chillT -= dt) <= 0) z.chill = 0;
     setFrost(z, z.ice > 0 ? 1 : z.chillT > 0 ? 0.5 : 0);
-    z.speed = z.ice > 0 ? 0 : t.speed * (z.chillT > 0 ? 0.45 : 1);
+    z.speed = z.ice > 0 ? 0 : z.base * (z.chillT > 0 ? 0.45 : 1);
     if (z.push > 0.2) { z.d += z.push * dt; z.push -= z.push * 8 * dt; } else z.push = 0;
     if (z.awake) {
       z.d -= z.speed * dt;
       if (ahead > 0) {
         const k = ahead < 13 ? 1 : 0.3;
         const dx = run.x - z.x;
-        const m = RULES.homing * k * dt * (z.type === 'tank' ? 0.8 : 1) * (z.speed / t.speed);
+        const m = RULES.homing * k * dt * (z.type === 'tank' ? 0.8 : 1) * (z.speed / z.base);
         z.x += Math.max(-m, Math.min(m, dx));
       }
       for (let j = i + 1; j < list.length; j++) {

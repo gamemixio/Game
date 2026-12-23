@@ -24,13 +24,13 @@ module.exports = [
     s = await page.evaluate(() => __game.save());
     assert(s.coins === got && s.unlocked === 2 && s.stars[0] === stars);
   }],
-  ['после 6-го уровня: «ЧЕМПИОН», ДАЛЬШЕ ведёт к выбору уровней', async ({ open }) => {
+  ['после 6-го уровня: «ЧЕМПИОН», открывается бесконечный режим, ДАЛЬШЕ ведёт на 7-й', async ({ open }) => {
     const { page } = await open({ save: base({ unlocked: 6, upgrades: MAXUP }) });
     assert.strictEqual((await winL(page, 6)).screen, 'win');
     assert.strictEqual(await page.textContent('#win-title'), 'ТЫ ЧЕМПИОН!');
+    assert.strictEqual(await page.textContent('#win-note'), 'ОТКРЫТ БЕСКОНЕЧНЫЙ РЕЖИМ!');
     await page.click('#btn-next');
-    assert.strictEqual(await scr(page), 'levels');
-    assert.strictEqual(await page.locator('.level-card:not(.locked)').count(), 6);
+    assert.deepStrictEqual(await page.evaluate(() => [__game.state().screen, __game.state().level, __game.save().unlocked]), ['game', 7, 7]);
   }],
   ['финальная победа: тост не закрывает звёзды', async ({ open }) => {
     const { page } = await open({ save: base({ unlocked: 6, upgrades: MAXUP }) });

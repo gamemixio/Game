@@ -79,6 +79,9 @@ if (typeof document !== 'undefined' && document.fonts) {
   Promise.all([800, 900].map(wt => document.fonts.load(`${wt} 40px 'Nunito'`, 'Ab1×ążğşışœЯжєїґ'))).then(() => redraw.forEach(f => f())).catch(() => {});
 }
 
+// вытесненная из кэша надпись: перерисовывать под шрифт больше нечего
+export const forgetText = (key) => redraw.delete(key);
+
 const captions = new Set(); // ключи текстур с подписями ворот
 // Освободить все нарисованные подписи (звать при смене языка, до создания новых ворот; пулы gate:* очистить).
 // Ворота, оставшиеся в пуле или на дороге, не ломаются: three.js загрузит их текстуру заново.

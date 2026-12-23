@@ -1,5 +1,6 @@
 // Мини-боссы и боссы: появление, атаки с красными зонами, ярость.
 import { RULES } from './config.js';
+import { rewardLevel } from './endless.js';
 import { rand, range } from './rng.js';
 import * as world from './world.js';
 import * as audio from './audio.js';
@@ -120,7 +121,7 @@ function killBoss(run) {
     b.st = 1.3;
     run.slow = 0.6;
     heal(run, RULES.miniHeal);
-    run.coins += 10 + run.level * 3;
+    run.coins += 10 + rewardLevel(run.level) * 3;
     ui.toast(t('toast.miniWin'), 'epic');
   } else {
     run.slow = 1.6;

@@ -1,5 +1,7 @@
 // Приложение: экраны, цикл кадров, кнопки, window.__game.
 import { LEVELS, SHOP, HERO, RULES } from './config.js';
+import { defOf, rewardLevel, MAX_LEVEL } from './endless.js';
+import { initDebug } from './debug.js';
 import * as save from './save.js';
 import * as audio from './audio.js';
 import * as ui from './ui.js';
@@ -7,7 +9,7 @@ import * as world from './world.js';
 import * as rng from './rng.js';
 import { initInput } from './input.js';
 import { createRun, stepRun, upcoming, relabelGates } from './game.js';
-import { initFps, fpsFrame } from './fps.js';
+import { initFps, fpsFrame, toggleFps } from './fps.js';
 import { t, upper, lang, setLang, onLang, detect, applyI18n } from '../i18n/index.js';
 
 const { Art } = world;
@@ -16,12 +18,13 @@ const STEP = 1 / 60;
 // (свёрнутое приложение) не проматывается, чтобы не было рывка.
 const MAX_FRAME = 0.25, STALL = 0.5;
 let screen = 'loading', run = null, level = 1, manual = false, acc = 0, last = 0, wake = null, skip = false;
-let tutorialOn = false, dragged = 0, tipKey = '';
+let tutorialOn = false, dragged = 0, tipKey = '', debugPanel = null;
 
 function setScreen(name) {
   screen = name;
   ui.screen(name);
   ui.show('boss-bar', false);
+  debugPanel?.close();
   if (name !== 'game') { ui.show('tutorial', false); ui.show('warning', false); ui.hideToast(); }
   if (name === 'game') requestWake(); else releaseWake();
   if (name === 'game' && run) {
@@ -73,22 +76,37 @@ function goHome() {
   level = save.data.unlocked;
   run = createRun(level);
   ui.text('home-coins', save.data.coins);
-  ui.text('home-level', t('ui.level', { n: level }));
+  homeInfo();
   setScreen('home');
   audio.playMusic('menu');
 }
 
-function startLevel(n) {
-  level = Math.max(1, Math.min(LEVELS.length, n | 0 || 1));
-  run = createRun(level);
+// рекорд - сколько уровней пройдено; показывается, когда открыт бесконечный режим
+const recordText = () => t('ui.record', { n: save.data.unlocked - 1 });
+const modText = (def) => (def.mods || []).map((m) => t('mod.' + m)).join(' · ');
+function homeInfo() {
+  const endless = save.data.unlocked > LEVELS.length;
+  const mods = endless ? modText(defOf(save.data.unlocked, save.data.runSeed)) : '';
+  ui.text('home-level', t('ui.level', { n: level }));
+  ui.text('home-record', endless ? recordText() : '');
+  ui.text('home-mod', mods);
+  ui.show('home-record', endless);
+  ui.show('home-mod', !!mods);
+}
+
+// debug - забег из отладочной панели: ничего не сохраняет
+function startLevel(n, debug = false) {
+  level = Math.max(1, Math.min(MAX_LEVEL, n | 0 || 1));
+  run = createRun(level, debug);
   acc = 0;
   tutorialOn = level === 1;
   dragged = 0;
   setScreen('game');
   ui.show('tutorial', tutorialOn);
   ui.show('warning', false);
-  audio.playMusic('run', LEVELS[level - 1].theme);
-  ui.toast(t('toast.level', { n: level, name: upper(t('theme.' + LEVELS[level - 1].theme)) }), 'epic');
+  const { theme } = run.L.def;
+  audio.playMusic('run', theme);
+  ui.toast(t('toast.level', { n: level, name: upper(t('theme.' + theme)) }), 'epic');
   updateHud();
   world.render(run, 0, false, 1);
   skip = true; // долгий кадр подготовки уровня не считается игровым временем
@@ -110,18 +128,33 @@ function onResult(result) {
   if (result === 'win') {
     const ratio = run.hp / run.maxHp;
     run.stars = 1 + (ratio >= RULES.stars[1]) + (ratio >= RULES.stars[2]);
-    run.reward = run.coins + RULES.winBonus(level);
-    s.stars[level - 1] = Math.max(s.stars[level - 1], run.stars);
-    s.unlocked = Math.min(LEVELS.length, Math.max(s.unlocked, level + 1));
+    run.reward = run.coins + RULES.winBonus(rewardLevel(level));
   } else {
-    run.reward = run.coins + RULES.loseBonus(level, Math.min(1, run.d / run.L.stopD));
+    run.reward = run.coins + RULES.loseBonus(rewardLevel(level), Math.min(1, run.d / run.L.stopD));
+  }
+  run.coins = 0;
+  if (run.debug) return;
+  if (result === 'win') {
+    // звёзды - только у шести уровней кампании
+    if (level <= LEVELS.length) s.stars[level - 1] = Math.max(s.stars[level - 1], run.stars);
+    run.newRecord = level > LEVELS.length && level >= s.unlocked;
+    s.unlocked = Math.min(MAX_LEVEL, Math.max(s.unlocked, level + 1));
   }
   s.coins += run.reward;
-  run.coins = 0;
   save.persist();
 }
 
-const winTitle = () => ui.text('win-title', t(level === LEVELS.length ? 'ui.champion' : 'ui.victory'));
+function winTitle() {
+  const champion = level === LEVELS.length;
+  ui.text('win-title', t(champion ? 'ui.champion' : 'ui.victory'));
+  ui.text('win-note', champion ? t('toast.endlessOpen') : run.newRecord ? t('ui.newRecord') : '');
+  ui.show('win-note', champion || !!run.newRecord);
+}
+function loseRecord() {
+  const on = level > LEVELS.length;
+  ui.text('lose-record', on ? recordText() : '');
+  ui.show('lose-record', on);
+}
 
 // Экран итога - после финальной анимации.
 function onEnd(result) {
@@ -146,6 +179,7 @@ function onEnd(result) {
     if (canBuy) tipKey = 'tip.shop';
     ui.text('lose-tip', t(tipKey));
     ui.text('lose-coins', run.reward);
+    loseRecord();
     setScreen('lose');
     audio.playMusic('lose');
   }
@@ -159,7 +193,7 @@ function setPaused(on) {
 
 function quitRun() {
   // монеты, собранные в забеге, не пропадают
-  if (run && run.coins) { save.data.coins += run.coins; run.coins = 0; save.persist(); }
+  if (run && run.coins && !run.debug) { save.data.coins += run.coins; run.coins = 0; save.persist(); }
 }
 
 function openShop() {
@@ -214,15 +248,15 @@ function relabel() {
     world.releaseAll();
     world.dropGates();
     run = createRun(level);
-    ui.text('home-level', t('ui.level', { n: level }));
+    homeInfo();
   }
   if (screen === 'lang') buildLangList();
   if (screen === 'shop') refreshShop();
   if (screen === 'levels') buildLevelList();
   if (screen === 'win') winTitle();
-  if (screen === 'lose') ui.text('lose-tip', t(tipKey));
+  if (screen === 'lose') { ui.text('lose-tip', t(tipKey)); loseRecord(); }
   if (screen === 'game' || screen === 'pause') {
-    ui.text('home-level', t('ui.level', { n: level }));
+    homeInfo();
     if (run.boss) { run.boss.name = t(run.boss.mini ? 'boss.mini' : 'boss.' + run.L.def.theme); ui.text('boss-name', run.boss.name); }
   }
   updateHud();
@@ -234,8 +268,8 @@ function toggle(key) {
   save.persist();
   soundButtons();
 }
-// после последнего уровня - выбор любого уровня для переигровки
-const nextLevel = () => (level < LEVELS.length ? startLevel(level + 1) : openLevels());
+// после 6-го - бесконечный режим
+const nextLevel = () => (level < MAX_LEVEL ? startLevel(level + 1, run.debug) : openLevels());
 
 function bindButtons() {
   const on = (id, fn) => ui.el(id)?.addEventListener('click', () => { audio.unlock(); audio.play('click'); fn(); });
@@ -248,11 +282,11 @@ function bindButtons() {
   on('btn-shop-back', goHome);
   on('btn-pause', () => setPaused(true));
   on('btn-resume', () => setPaused(false));
-  on('btn-pause-retry', () => { quitRun(); startLevel(level); });
+  on('btn-pause-retry', () => { quitRun(); startLevel(level, run.debug); });
   on('btn-pause-home', () => { quitRun(); goHome(); });
   on('btn-next', nextLevel);
   on('btn-win-home', goHome);
-  on('btn-retry', () => startLevel(level));
+  on('btn-retry', () => startLevel(level, run.debug));
   on('btn-lose-shop', openShop);
   on('btn-lose-home', goHome);
   for (const id of ['btn-music', 'btn-pause-music']) on(id, () => toggle('music'));
@@ -298,6 +332,8 @@ function updateHud() {
 function step(dt) {
   if (screen !== 'game' || !run) return;
   stepRun(run, dt, onResult, onEnd);
+  // модификатор уровня - после названия уровня
+  if (run.L.def.mods?.length && !run.modSaid && run.t >= 1.6 && !run.over) { run.modSaid = true; ui.toast(modText(run.L.def), 'good', { seconds: 1.6 }); }
   if (tutorialOn && (dragged > 2 || Math.abs(run.x) > 1.2 || run.t > 9)) { tutorialOn = false; ui.show('tutorial', false); }
 }
 
@@ -377,7 +413,11 @@ function load() {
   const canvas = document.getElementById('game');
   canvas.style.touchAction = 'none';
   ui.initFloats();
-  initFps(world.info, ui.el('home-level'));
+  initFps(world.info);
+  debugPanel = initDebug(ui.el('home-level'), {
+    current: () => level, toggleFps, label: () => t('ui.play'),
+    play: (n) => { audio.unlock(); startLevel(n, true); },
+  });
   bindButtons();
   soundButtons();
   initInput({ onDrag, onPrimary, onPause: onPauseKey, onGesture: () => audio.unlock() });

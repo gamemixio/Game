@@ -293,7 +293,7 @@ module.exports = [
     const { page } = await open({ save });
     const cards = await page.evaluate(() => {
       document.querySelector('#btn-levels').click();
-      return [...document.querySelectorAll('.level-card')].map((c) => [c.querySelector('.level-weapon').getAttribute('src').match(/weapon-(\w+)/)[1], c.classList.contains('locked')]);
+      return [...document.querySelectorAll('.level-card[data-level]')].map((c) => [c.querySelector('.level-weapon').getAttribute('src').match(/weapon-(\w+)/)[1], c.classList.contains('locked')]);
     });
     assert.deepStrictEqual(cards.map((c) => c[0]), ['boomerang', 'shotgun', 'freezer', 'lightning', 'mortar', 'laser']);
     assert.deepStrictEqual(cards.map((c) => c[1]), [false, false, false, true, true, true]);

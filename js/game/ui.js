@@ -175,6 +175,16 @@ export function buildLevels(levels, data, onPick, weapons) {
     b.addEventListener('click', () => onPick(n));
     grid.appendChild(b);
   });
+  // бесконечный режим: широкая карточка после шести
+  const open = data.unlocked > levels.length;
+  const b = document.createElement('button');
+  b.className = 'level-card endless ' + (open ? 'current' : 'locked');
+  b.type = 'button';
+  b.innerHTML = '<span class="endless-sign">∞</span><span class="level-name"></span><span class="level-record"></span>';
+  b.querySelector('.level-name').textContent = t('ui.endless');
+  b.querySelector('.level-record').textContent = open ? t('ui.record', { n: data.unlocked - 1 }) : '';
+  b.addEventListener('click', () => onPick(Math.max(levels.length + 1, data.unlocked)));
+  grid.appendChild(b);
 }
 
 export function buildShop(shop, data, icons, onBuy) {

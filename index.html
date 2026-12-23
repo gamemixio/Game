@@ -98,6 +98,8 @@ try { var l; try { l = JSON.parse(localStorage.getItem('levelupper.save.v1')).la
     <div class="logo-wrap"><svg class="logo" viewBox="0 0 360 230" role="img" aria-label="LEVEL UPPER"><use href="#logo"/></svg></div>
     <div class="spacer"></div>
     <div id="home-level" class="level-pill">Уровень 1</div>
+    <div id="home-record" class="home-record hidden"></div>
+    <div id="home-mod" class="home-mod hidden"></div>
     <button id="btn-play" class="btn huge green"><img src="./assets/icons/play.svg" alt=""><span data-i18n="ui.play">ИГРАТЬ</span></button>
     <div class="row home-bottom">
       <button id="btn-levels" class="btn wide blue"><img src="./assets/icons/levels.svg" alt=""><span data-i18n="ui.levels">Уровни</span></button>
@@ -149,6 +151,7 @@ try { var l; try { l = JSON.parse(localStorage.getItem('levelupper.save.v1')).la
     <div class="card">
       <div id="win-title" class="ribbon green">ПОБЕДА!</div>
       <div id="win-stars"><i class="star"></i><i class="star"></i><i class="star"></i></div>
+      <div id="win-note" class="result-note hidden"></div>
       <div class="reward"><img src="./assets/icons/coin.svg" alt=""><span>+</span><span id="win-coins">0</span></div>
       <button id="btn-next" class="btn huge green"><span data-i18n="ui.next">ДАЛЬШЕ</span><img src="./assets/icons/next.svg" alt=""></button>
       <button id="btn-win-home" class="btn wide blue"><img src="./assets/icons/home.svg" alt=""><span data-i18n="ui.home">Домой</span></button>
@@ -160,6 +163,7 @@ try { var l; try { l = JSON.parse(localStorage.getItem('levelupper.save.v1')).la
       <div class="ribbon red" data-i18n="ui.oops">Ой-ой!</div>
       <img class="lose-face" src="./assets/icons/zombie.svg" alt="">
       <div id="lose-tip">Попробуй ещё раз!</div>
+      <div id="lose-record" class="result-note hidden"></div>
       <div class="reward"><img src="./assets/icons/coin.svg" alt=""><span>+</span><span id="lose-coins">0</span></div>
       <button id="btn-retry" class="btn huge green"><img src="./assets/icons/retry.svg" alt=""><span data-i18n="ui.again">ЕЩЁ РАЗ</span></button>
       <button id="btn-lose-shop" class="btn wide orange"><img src="./assets/icons/shop.svg" alt=""><span data-i18n="ui.shop">Мастерская</span></button>

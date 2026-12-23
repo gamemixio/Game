@@ -123,6 +123,7 @@ function trimSigns() {
     // щит и его материал лежат в кэше арта под этими же параметрами
     const [, weapon, zombies, danger] = key.split(':');
     uncache(`fork${weapon}|${zombies}|${danger}`);
+    Art.forgetText(`fork${weapon}|${zombies}|${danger}`); // и запись о перерисовке под шрифт
     uncache(`fm${weapon}|${zombies}|${danger}`);
     pools.delete(key);
     extra--;
@@ -183,8 +184,9 @@ function disposeEnv() {
   env = null; envKey = '';
 }
 
-export function setEnvironment(theme, length) {
-  const k = theme + ':' + length;
+// fog - [near, far] для уровня с туманом, иначе обычный туман темы
+export function setEnvironment(theme, length, fog) {
+  const k = theme + ':' + length + ':' + (fog || '');
   if (k === envKey) return;
   disposeEnv();
   env = Art.buildEnvironment(theme, length);
@@ -194,6 +196,7 @@ export function setEnvironment(theme, length) {
   scene.background = sky && (sky.isColor || sky.isTexture) ? sky : new THREE.Color(sky ?? 0x8fd3ff);
   const f = env.fog;
   scene.fog = !f ? null : (f.isFog || f.isFogExp2) ? f : new THREE.Fog(f.color ?? sky, f.near ?? 45, f.far ?? 120);
+  if (fog && scene.fog) { scene.fog.near = fog[0]; scene.fog.far = fog[1]; }
   let hasLight = false;
   env.group.traverse((o) => { if (o.isLight) hasLight = true; });
   for (const l of env.lights || []) { if (!l.parent) scene.add(l); hasLight = true; }
