@@ -4,9 +4,20 @@ import { WEAPONS, HERO, SHOP, ZOMBIE, RULES } from './config.js';
 // Сколько секунд огня оружие "успевает вложить" в набегающую толпу
 // (измерено прогонами: у взрыва и пробивания эффект намного выше).
 const CROWD_SECONDS = {
-  stone: 1.7, spear: 3, bow: 1.7, crossbow: 7.2, blunderbuss: 2,
-  minigun: 2.9, rocket: 8.5, laser: 11, plasma: 8,
+  stone: 1.7, spear: 3, bow: 1.7, crossbow: 7.2,
+  boomerang: 10, shotgun: 3.5, freezer: 5, lightning: 9, mortar: 9, laser: 20,
 };
+
+// Урон в секунду по одной цели (дробь долетает не вся, луч с перерывом на остывание).
+export function singleDps(id) {
+  const w = WEAPONS[id];
+  return w.dmg * w.rate * (w.pellets ? w.pellets * 0.7 : 1) * (w.heat ? w.heat / (w.heat + w.cooling) : 1);
+}
+// Здоровье босса: sec секунд боя сильнейшим оружием набора при множителе урона героя power.
+export function bossHp(weapons, sec, power) {
+  const best = weapons.reduce((a, b) => (WEAPONS[b].tier > WEAPONS[a].tier ? b : a));
+  return Math.round(singleDps(best) * power * sec / 10) * 10;
+}
 
 export function crowdLoss(run, side, upgrades) {
   const w = WEAPONS[run.weapon], def = run.L.def;

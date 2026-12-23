@@ -1,5 +1,5 @@
 // Герой: здоровье, опыт, уровни, эпохи, оружие, бонусы.
-import { HERO, SHOP, WEAPON_ORDER, RULES } from './config.js';
+import { HERO, SHOP, WEAPONS, RULES } from './config.js';
 import * as world from './world.js';
 import * as audio from './audio.js';
 import * as ui from './ui.js';
@@ -81,9 +81,11 @@ export function hurtHero(run, amount, cause) {
 }
 
 export function collectWeapon(run, id) {
-  if (WEAPON_ORDER.indexOf(id) > WEAPON_ORDER.indexOf(run.weapon)) {
+  if (WEAPONS[id].tier > WEAPONS[run.weapon].tier) {
     run.weapon = id;
     run.cooldown = 0.1;
+    run.heat = 0;
+    run.coolT = 0;
     audio.play('weapon');
     ui.toast(upper(t('weapon.' + id)) + '!', 'epic');
     world.confetti(run.x, 2, run.d, 40);

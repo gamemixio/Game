@@ -7,14 +7,14 @@ const SEEDS = 8;
 // Раскладка без игры: все уровни × сиды × любое оружие у развилки × обе стороны.
 async function layouts(seeds) {
   const { buildLevel, resolveFork, eventD } = await import('./js/game/level.js');
-  const { WEAPON_ORDER, LEVELS, OBSTACLE, HERO } = await import('./js/game/config.js');
+  const { WEAPONS, LEVELS, OBSTACLE, HERO, weaponsOf } = await import('./js/game/config.js');
   const ob = await import('./js/game/obstacles.js');
   const rng = await import('./js/game/rng.js');
   const bad = [];
   let worst = 0, count = 0, obstacles = 0;
   for (let n = 1; n <= LEVELS.length; n++) {
     for (let seed = 1; seed <= seeds; seed++) {
-      for (const weapon of WEAPON_ORDER.slice(WEAPON_ORDER.indexOf(LEVELS[n - 1].start))) {
+      for (const weapon of weaponsOf(n).filter((id) => WEAPONS[id].tier >= WEAPONS[LEVELS[n - 1].start].tier)) {
         rng.seed(seed * 7919);
         const L = buildLevel(n);
         const run = { weapon, L, heroLevel: 6, hp: 140, dmgMult: 1, rateMult: 1 };
@@ -71,7 +71,7 @@ module.exports = [
     await page.evaluate(PROBE);
     const r = await page.evaluate(async (seeds) => {
       const { data } = await import('./js/game/save.js');
-      const { LEVELS } = await import('./js/game/config.js');
+      const { LEVELS, weaponsOf } = await import('./js/game/config.js');
       Object.assign(data.upgrades, { damage: 3, health: 3, rate: 3 });
       data.unlocked = LEVELS.length;
       const bad = [];
@@ -85,8 +85,8 @@ module.exports = [
       for (let level = 1; level <= LEVELS.length; level++) {
         for (let i = 1; i <= seeds; i++) for (const side of ['small', 'big']) play(level, i * 7919, side, '');
         const start = LEVELS[level - 1].start;
-        LEVELS[level - 1].start = 'plasma'; // развилки превращаются в обычные участки
-        for (let i = 1; i <= 3; i++) play(level, i * 104729, 'big', 'плазма');
+        LEVELS[level - 1].start = weaponsOf(level).pop(); // лучшее оружие: развилки превращаются в обычные участки
+        for (let i = 1; i <= 3; i++) play(level, i * 104729, 'big', 'лучшее оружие');
         LEVELS[level - 1].start = start;
       }
       return { bad, worst, note0 };

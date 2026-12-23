@@ -3,7 +3,7 @@ export * from './meta.js';
 export { createHero } from './hero.js';
 export { createZombie } from './zombie.js';
 export { createBoss } from './boss.js';
-export { createWeapon, createWeaponPickup, createProjectile } from './weapons.js';
+export { createWeapon, createWeaponPickup, createProjectile, createBeam, createBolt, createFire, createBlast } from './weapons.js';
 export { createOrb, createGate, createForkSign, createBarrier, createDangerZone, createObstacle, dropTexts } from './items.js';
 export { buildEnvironment } from './env.js';
 export { createParticles } from './particles.js';
@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { createHero } from './hero.js';
 import { createZombie, zombieGeometries } from './zombie.js';
 import { createBoss } from './boss.js';
-import { createWeaponPickup, createProjectile } from './weapons.js';
+import { createWeaponPickup, createProjectile, createBeam, createBolt, createFire, createBlast } from './weapons.js';
 import { createOrb, createGate, createForkSign, createBarrier, createDangerZone, createObstacle } from './items.js';
 import { buildEnvironment } from './env.js';
 import { createParticles } from './particles.js';
@@ -35,6 +35,12 @@ export function warmup(renderer) {
   zombieGeometries().forEach(g => addMesh(scene, g));
   for (const k of ['normal', 'fast', 'tank']) add(createZombie(k));
   WEAPON_IDS.forEach(id => { add(createWeaponPickup(id)); add(createProjectile(id)); });
+  // эффекты оружия: все материалы должны скомпилироваться заранее
+  add(createBeam()).set(0, 0, 0, -6, 1);
+  add(createBolt()).set(new Float32Array([0, 1, 0, 1, 1, -3, -1, 1, -6]), 3);
+  add(createFire(1.5)).update(0, 0.5);
+  add(createBlast(2)).update(0, 0.3);
+  add(createZombie('normal')).setFrost(1);
   for (const t of ['xp', 'bad', 'coin', 'heart']) add(createOrb(t));
   add(createGate({ good: true, label: '+1', width: 4.3 })); add(createGate({ good: false, label: '-1', width: 4.3 }));
   // щиты развилок игра рисует без тумана — это отдельный шейдер

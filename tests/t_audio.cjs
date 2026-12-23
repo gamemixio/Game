@@ -23,7 +23,7 @@ const measure = (page, ms) => page.evaluate(async (ms) => {
   await new Promise((r) => setTimeout(r, ms));
   return { peak: a.peak, rms: Math.sqrt(a.sum / (a.n || 1)), clip: a.clip, n: a.n, state: a.ctx?.state };
 }, ms);
-const SFX = 'shot_stone shot_spear shot_bow shot_crossbow shot_blunderbuss shot_minigun shot_rocket shot_laser shot_plasma boom hit pop orb coin heart bad_orb gate_good gate_bad weapon levelup era hurt fork boss_appear warn slam enrage boss_die star buy deny click'.split(' ');
+const SFX = 'shot_stone shot_spear shot_bow shot_crossbow shot_boomerang shot_shotgun shot_freezer shot_lightning shot_mortar shot_laser freeze boom hit pop orb coin heart bad_orb gate_good gate_bad weapon levelup era hurt fork boss_appear warn slam enrage boss_die star buy deny click'.split(' ');
 
 // Тот же audio.js (свежая копия на каждый замер), но часы и звуковая карта - поддельные.
 async function renderOffline(all) {
@@ -73,7 +73,7 @@ module.exports = [
     const extra = await page.evaluate(() => window.__snd);
     const got = new Set([...r, ...ui, ...extra]);
     // оружейные выстрелы зависят от подобранного оружия
-    const want = SFX.filter((s) => !s.startsWith('shot_')).concat(['music:menu', 'music:run', 'music:boss', 'music:win', 'music:lose']);
+    const want = SFX.filter((s) => !s.startsWith('shot_') && s !== 'freeze').concat(['music:menu', 'music:run', 'music:boss', 'music:win', 'music:lose']);
     assert.deepStrictEqual(want.filter((s) => !got.has(s)), []);
   }],
   ['звук реально слышен: музыка и каждый эффект ненулевые, без клиппинга', async ({ open }) => {

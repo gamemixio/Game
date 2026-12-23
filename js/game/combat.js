@@ -1,11 +1,9 @@
-// Стрельба, снаряды, зомби.
+// Урон и зомби. Стрельба и снаряды - в weapons.js.
 import { WEAPONS, ZOMBIE, RULES, HERO, SHOP } from './config.js';
-import { rand } from './rng.js';
 import * as world from './world.js';
 import * as audio from './audio.js';
 import { data } from './save.js';
 import { hurtHero, gainXp, popText } from './player.js';
-import { hitBoss } from './boss.js';
 
 const { Art } = world;
 
@@ -17,48 +15,7 @@ export function weaponRate(run) {
   return WEAPONS[run.weapon].rate * (1 + SHOP.rate.step * data.upgrades.rate) * run.rateMult;
 }
 
-const shotPool = [];
-function addShot(run, w, x, vx, dmg) {
-  if (run.shots.length >= 70) return;
-  const p = shotPool.pop() || { hit: [] };
-  p.x = x; p.d = run.d + 0.9; p.px = p.x; p.pd = p.d; p.y = 1.15; p.vx = vx; p.speed = w.speed; p.left = w.range;
-  p.dmg = dmg; p.pierce = w.pierce || 0; p.w = w; p.hit.length = 0;
-  p.h = world.acquire('shot:' + run.weapon, () => Art.createProjectile(run.weapon));
-  run.shots.push(p);
-}
-function dropShot(run, i) {
-  const p = run.shots[i];
-  world.release(p.h);
-  p.h = null;
-  run.shots[i] = run.shots[run.shots.length - 1];
-  run.shots.pop();
-  shotPool.push(p);
-}
-
-function hasTarget(run, range) {
-  if (run.boss && run.boss.state === 'fight') return true;
-  for (const z of run.zombies) if (z.d - run.d < range && z.d > run.d) return true;
-  return false;
-}
-
-export function shoot(run, dt) {
-  run.cooldown -= dt;
-  if (run.cooldown > 0) return;
-  const w = WEAPONS[run.weapon];
-  run.cooldown = Math.max(0, run.cooldown + 1 / weaponRate(run));
-  const dmg = weaponDamage(run);
-  if (w.pellets) {
-    for (let i = 0; i < w.pellets; i++) {
-      const a = (i - (w.pellets - 1) / 2) / ((w.pellets - 1) / 2) * w.spread;
-      addShot(run, w, run.x, a * w.speed, dmg);
-    }
-  } else if (w.jitter) {
-    addShot(run, w, run.x + (rand() - 0.5) * 0.5, (rand() - 0.5) * 2 * w.spread * w.speed, dmg);
-  } else addShot(run, w, run.x, 0, dmg);
-  if (hasTarget(run, w.range)) audio.play('shot_' + run.weapon);
-}
-
-function damageZombie(run, z, dmg) {
+export function damageZombie(run, z, dmg) {
   if (z.dead) return;
   z.hp -= dmg;
   if (z.hp > 0) { z.h.hit(); audio.play('hit'); return; }
@@ -71,54 +28,38 @@ function damageZombie(run, z, dmg) {
   if (z.type === 'tank') popText(run, z.x, 2.4, z.d, `+${got}`, '#8fe8ff');
 }
 
-function explode(run, p, at) {
-  const w = p.w;
-  audio.play('boom');
-  world.burst(p.x, 1, p.d, 0xffa02e, 18, 7, 0.32);
-  for (const z of run.zombies) {
-    if (z === at || z.dead) continue;
-    const dx = z.x - p.x, dd = z.d - p.d;
-    if (dx * dx + dd * dd < w.splash * w.splash) damageZombie(run, z, p.dmg * w.splashK);
-  }
+// Отбрасывание: короткий рывок назад, здоровяков двигает слабее.
+export function pushZombie(z, v) {
+  if (!z.dead) z.push = Math.max(z.push, v * (z.type === 'tank' ? 0.4 : 1));
 }
 
-export function updateShots(run, dt) {
-  for (let i = run.shots.length - 1; i >= 0; i--) {
-    const p = run.shots[i];
-    const prev = p.d, move = p.speed * dt;
-    p.d += move; p.x += p.vx * dt; p.left -= move;
-    let gone = p.left <= 0;
-    while (!gone) {
-      let best = null;
-      for (const z of run.zombies) {
-        if (z.dead || z.d < prev - 0.45 || z.d > p.d + 0.45) continue;
-        if (Math.abs(z.x - p.x) > z.r + 0.2 || p.hit.includes(z.id)) continue;
-        if (!best || z.d < best.d) best = z;
-      }
-      if (!best) break;
-      p.hit.push(best.id);
-      damageZombie(run, best, p.dmg);
-      if (p.w.splash) explode(run, p, best);
-      if (p.pierce > 0) p.pierce--; else gone = true;
-    }
-    const b = run.boss;
-    if (!gone && b && b.state === 'fight' && p.d >= b.d - 1 && prev < b.d + 1 && Math.abs(p.x - b.x) < b.r) {
-      if (p.w.splash) audio.play('boom');
-      hitBoss(run, p.dmg, p.x);
-      gone = true;
-    }
-    if (gone) dropShot(run, i);
-  }
+// Заморозка: попадание замедляет, hits-е сковывает на ICE с; потом зомби немного «отогревается»,
+// поэтому держать его во льду без конца нельзя (замедление при этом действует).
+const CHILL = 2, ICE = 1, THAW = 1;
+export function chillZombie(run, z, hits) {
+  if (z.dead || z.ice > 0) return;
+  z.chillT = CHILL;
+  if (z.thaw > 0 || ++z.chill < hits) return;
+  z.chill = 0;
+  z.ice = ICE;
+  audio.play('freeze');
+  world.burst(z.x, 1, z.d, 0xbfefff, 8, 4, 0.2);
+}
+
+function setFrost(z, v) {
+  if (z.frost === v) return;
+  z.frost = v;
+  z.h.setFrost?.(v);
 }
 
 let zid = 0;
 export function addZombie(run, it) {
   const t = ZOMBIE[it.type];
   const hp = run.L.def.zombieHp * t.hp;
+  const h = world.acquire('zombie:' + it.type, () => Art.createZombie(it.type));
   run.zombies.push({
-    id: ++zid, type: it.type, x: it.x, d: it.d, lane: it.lane, hp, r: t.r,
-    awake: false, dead: false,
-    h: world.acquire('zombie:' + it.type, () => Art.createZombie(it.type)),
+    id: ++zid, type: it.type, x: it.x, d: it.d, lane: it.lane, hp, r: t.r, speed: t.speed,
+    awake: false, dead: false, push: 0, chill: 0, chillT: 0, ice: 0, thaw: 0, frost: 0, h,
   });
 }
 
@@ -130,12 +71,18 @@ export function updateZombies(run, dt) {
     const t = ZOMBIE[z.type];
     const ahead = z.d - run.d;
     if (!z.awake && ahead < RULES.activate) z.awake = true;
+    if (z.thaw > 0) z.thaw -= dt;
+    if (z.ice > 0 && (z.ice -= dt) <= 0) { z.thaw = THAW; z.chillT = THAW; } // оттаявший ещё замедлен
+    if (z.chillT > 0 && (z.chillT -= dt) <= 0) z.chill = 0;
+    setFrost(z, z.ice > 0 ? 1 : z.chillT > 0 ? 0.5 : 0);
+    z.speed = z.ice > 0 ? 0 : t.speed * (z.chillT > 0 ? 0.45 : 1);
+    if (z.push > 0.2) { z.d += z.push * dt; z.push -= z.push * 8 * dt; } else z.push = 0;
     if (z.awake) {
-      z.d -= t.speed * dt;
+      z.d -= z.speed * dt;
       if (ahead > 0) {
         const k = ahead < 13 ? 1 : 0.3;
         const dx = run.x - z.x;
-        const m = RULES.homing * k * dt * (z.type === 'tank' ? 0.8 : 1);
+        const m = RULES.homing * k * dt * (z.type === 'tank' ? 0.8 : 1) * (z.speed / t.speed);
         z.x += Math.max(-m, Math.min(m, dx));
       }
       for (let j = i + 1; j < list.length; j++) {

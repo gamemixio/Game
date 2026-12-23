@@ -4,7 +4,7 @@ const H = require('./helpers.cjs');
 // Бот проходит уровень, а здесь меряется самая долгая пауза. Событие - то, что рядом:
 // собираемое/ворота/оружие/препятствие у героя, зомби под огнём, бой с боссом.
 const PROBE = `window.__gaps = (o) => {
-  const RANGE = { stone: 19, spear: 21, bow: 23, crossbow: 24, blunderbuss: 17, minigun: 23, rocket: 25, laser: 27, plasma: 26 };
+  const RANGE = { stone: 19, spear: 21, bow: 23, crossbow: 24, boomerang: 15, shotgun: 15, freezer: 20, lightning: 20, mortar: 24, laser: 27 }; // молния бьёт в тот же миг, как зомби вошёл в дальность: берём с запасом на шаг
   const g = window.__game;
   g.manual(true); g.seed(o.seed); __bot.reset(); g.start(o.level);
   const DT = 1 / 30;

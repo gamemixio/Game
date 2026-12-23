@@ -188,7 +188,7 @@ function buildLevelList() {
     if (n > save.data.unlocked) { audio.play('deny'); return; }
     audio.play('click');
     startLevel(n);
-  });
+  }, Art.WEAPON_META);
 }
 
 function openLangs() {
@@ -286,6 +286,7 @@ function updateHud() {
   const meta = Art.WEAPON_META[run.weapon];
   ui.src('hud-weapon', meta?.icon || '');
   ui.text('hud-weapon-name', t('weapon.' + run.weapon));
+  ui.cool(run.heat, run.coolT > 0);
   ui.text('hud-coins', save.data.coins + run.coins);
   const b = run.boss;
   const fighting = !!b && (b.state === 'intro' || b.state === 'fight' || b.state === 'dead');
@@ -316,6 +317,8 @@ function frame(now) {
     acc = n === 16 ? 0 : Math.max(0, acc);
   }
   if (screen === 'game') updateHud();
+  // гул луча только пока он бьёт: пауза, смерть и выход его глушат
+  audio.beam(screen === 'game' && !!run && run.beamOn && !run.over);
   const frozen = screen === 'pause';
   const preview = screen === 'home' || screen === 'shop' || screen === 'levels' || screen === 'lang';
   world.render(run, frozen ? 0 : Math.min(0.1, dt), preview, manual ? 1 : Math.min(1, acc / STEP));
@@ -332,6 +335,7 @@ function expose() {
         zombiesAlive: r ? r.zombies.length : 0,
         boss: r?.boss && r.boss.state !== 'wait' ? { hp: r.boss.hp, maxHp: r.boss.maxHp, time: r.boss.t, mini: r.boss.mini } : null,
         coins: save.data.coins + (r?.coins ?? 0), era: r?.era ?? 0, over: r?.over ?? null,
+        heat: r?.heat ?? 0, cooling: (r?.coolT ?? 0) > 0, beam: !!r?.beamOn,
       };
     },
     start: (n) => startLevel(n),

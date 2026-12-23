@@ -1,5 +1,5 @@
 // Сервис-воркер: сначала сеть (чтобы доходили обновления), запас из кэша для игры без интернета.
-const CACHE = 'levelupper-v6';
+const CACHE = 'levelupper-v7';
 const FILES = [
   './',
   './assets/app-icon-192.png',
@@ -34,13 +34,14 @@ const FILES = [
   './assets/icons/sound.svg',
   './assets/icons/star-off.svg',
   './assets/icons/star.svg',
-  './assets/icons/weapon-blunderbuss.svg',
   './assets/icons/weapon-bow.svg',
   './assets/icons/weapon-crossbow.svg',
+  './assets/icons/weapon-boomerang.svg',
+  './assets/icons/weapon-shotgun.svg',
+  './assets/icons/weapon-freezer.svg',
+  './assets/icons/weapon-lightning.svg',
+  './assets/icons/weapon-mortar.svg',
   './assets/icons/weapon-laser.svg',
-  './assets/icons/weapon-minigun.svg',
-  './assets/icons/weapon-plasma.svg',
-  './assets/icons/weapon-rocket.svg',
   './assets/icons/weapon-spear.svg',
   './assets/icons/weapon-stone.svg',
   './assets/icons/xp.svg',
@@ -61,6 +62,7 @@ const FILES = [
   './js/game/audio.js',
   './js/game/boss.js',
   './js/game/combat.js',
+  './js/game/weapons.js',
   './js/game/config.js',
   './js/game/fps.js',
   './js/game/game.js',

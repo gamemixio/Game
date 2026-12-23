@@ -3,7 +3,7 @@ import { t } from '../i18n/index.js';
 
 const w = id => `assets/icons/weapon-${id}.svg`;
 
-export const WEAPON_IDS = ['stone', 'spear', 'bow', 'crossbow', 'blunderbuss', 'minigun', 'rocket', 'laser', 'plasma'];
+export const WEAPON_IDS = ['stone', 'spear', 'bow', 'crossbow', 'boomerang', 'shotgun', 'freezer', 'lightning', 'mortar', 'laser'];
 
 // Названия берутся из переводов при каждом чтении — смена языка действует сразу.
 const weapon = (id, color) => ({ get name() { return t('weapon.' + id); }, icon: w(id), color });
@@ -12,11 +12,12 @@ export const WEAPON_META = {
   spear: weapon('spear', '#d99a4e'),
   bow: weapon('bow', '#7ccf4a'),
   crossbow: weapon('crossbow', '#2fc7b0'),
-  blunderbuss: weapon('blunderbuss', '#ffb02e'),
-  minigun: weapon('minigun', '#5b8cff'),
-  rocket: weapon('rocket', '#ff5c5c'),
-  laser: weapon('laser', '#ff4fd8'),
-  plasma: weapon('plasma', '#39e6ff'),
+  boomerang: weapon('boomerang', '#ffb02e'),
+  shotgun: weapon('shotgun', '#ff5c3d'),
+  freezer: weapon('freezer', '#a6e4ff'),
+  lightning: weapon('lightning', '#9d5cff'),
+  mortar: weapon('mortar', '#4a6fd8'),
+  laser: weapon('laser', '#2fe6ff'),
 };
 
 const theme = (id, accent) => ({ get name() { return t('theme.' + id); }, accent, get bossName() { return t('boss.' + id); } });

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { cached, merge, ball, rbox, box, cyl, cone, cap, torus, part, gradientMap, withDetail } from './util.js';
 
 const EYE = '#241c3d', WHITE = '#ffffff';
-// limb: 0 тело, 1 нога Л, 2 нога П, 3 рука Л, 4 рука П, 5 голова, 6 тень
+// limb: 0 тело, 1 нога Л, 2 нога П, 3 рука Л, 4 рука П, 5 голова, 6 тень, 7 ледяная глыба (скрыта, пока не заморожен)
 // Тень вшита в геометрию (цвет RGBA), поэтому зомби = 1 draw call.
 const limb = (p, id) => { p.limb = id; return p; };
 
@@ -51,7 +51,28 @@ function build(kind, variant) {
   else add(5,
     cone(0.07, 0.24, '#3f6b2c', [0, hy + 0.4, 0], [0, 0, 0.3], 6), cone(0.065, 0.2, '#3f6b2c', [-0.12, hy + 0.36, 0], [0, 0, 0.8], 6), cone(0.06, 0.18, '#3f6b2c', [0.12, hy + 0.36, 0.02], [0.2, 0, -0.7], 6));
   out.push(limb(part(blob(tank ? 0.68 : fast ? 0.5 : 0.52), null), 6));
+  out.push(limb(part(iceBlock(), null, [0, 0, 0.1], [0, 0.3, 0], tank ? [1.35, 1.1, 1.1] : fast ? [0.9, 1.04, 1] : [1, 1, 1]), 7));
   return merge(out, false, true);
+}
+
+// полупрозрачная гранёная глыба льда вокруг зомби
+function iceBlock() {
+  const side = new THREE.CylinderGeometry(0.44, 0.55, 1.38, 6, 1, true).translate(0, 0.69, 0).toNonIndexed();
+  const top = new THREE.ConeGeometry(0.44, 0.36, 6, 1, true).translate(0, 1.56, 0).toNonIndexed();
+  const pos = [...side.attributes.position.array, ...top.attributes.position.array], col = [], nor = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), tint = new THREE.Color();
+  for (let i = 0; i < pos.length; i += 9) {
+    a.fromArray(pos, i); b.fromArray(pos, i + 3); c.fromArray(pos, i + 6);
+    b.sub(a); c.sub(a); b.cross(c).normalize();
+    const light = Math.max(0, b.x * -0.5 + b.y * 0.6 + b.z * 0.6); // светлые и тёмные грани
+    tint.set('#4aa8ee').lerp(new THREE.Color('#eafaff'), light);
+    for (let j = 0; j < 3; j++) { nor.push(b.x, b.y, b.z); col.push(tint.r, tint.g, tint.b, 0.42 + 0.22 * light); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  return g;
 }
 
 // мягкий кружок-тень: центр и два кольца с убывающей прозрачностью
@@ -74,6 +95,7 @@ const VERT = `
 attribute float aLimb;
 uniform float uPhase;
 uniform float uWalk;
+uniform float uFrost;
 vec3 zRot(vec3 p, vec3 c, float a) { p -= c; float s = sin(a), k = cos(a); p = vec3(p.x, p.y * k - p.z * s, p.y * s + p.z * k); return p + c; }
 void zPose(inout vec3 p, bool isNormal) {
   vec3 c = vec3(0.0); float a = 0.0;
@@ -94,17 +116,17 @@ void zPose(inout vec3 p, bool isNormal) {
 }`;
 
 function material() {
-  const u = { uPhase: { value: Math.random() * 6.28 }, uWalk: { value: 0 }, uFlash: { value: 0 } };
+  const u = { uPhase: { value: Math.random() * 6.28 }, uWalk: { value: 0 }, uFlash: { value: 0 }, uFrost: { value: 0 } };
   const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradientMap(), transparent: true });
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>' + VERT)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n zPose(objectNormal, true);')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n zPose(transformed, false);');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n zPose(transformed, false);\n if (aLimb > 6.5) transformed *= step(0.99, uFrost);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uFlash;')
-      .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, vec3(1.0), uFlash * step(0.99, diffuseColor.a));\n#include <opaque_fragment>');
+      .replace('#include <common>', '#include <common>\nuniform float uFlash;\nuniform float uFrost;')
+      .replace('#include <opaque_fragment>', 'float solidPx = step(0.99, diffuseColor.a);\n outgoingLight = mix(outgoingLight, vec3(0.25, 0.62, 1.0) * (0.35 + dot(outgoingLight, vec3(0.5))), uFrost * 0.8 * solidPx);\n outgoingLight = mix(outgoingLight, vec3(1.0), uFlash * solidPx);\n#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => 'zombie';
   return { m, u };
@@ -124,13 +146,13 @@ export function createZombie(kind = 'normal') {
   const base = kind === 'tank' ? 1.18 : kind === 'fast' ? 0.95 : 1.08;
   mesh.scale.setScalar(base);
   const speed = kind === 'fast' ? 13 : kind === 'tank' ? 5.5 : 8;
-  let flash = 0;
+  let flash = 0, frost = 0;
   return {
     group,
     update(dt, st) {
-      const walk = st ? st.walk || 0 : 0;
+      const walk = frost >= 1 ? 0 : st ? st.walk || 0 : 0;
       u.uWalk.value = walk;
-      u.uPhase.value += dt * (2 + walk * speed);
+      if (frost < 1) u.uPhase.value += dt * (2 + walk * speed) * (1 - frost * 0.7);
       if (flash > 0) {
         flash = Math.max(0, flash - dt);
         u.uFlash.value = flash > 0 ? 0.85 : 0;
@@ -138,5 +160,8 @@ export function createZombie(kind = 'normal') {
       }
     },
     hit() { flash = 0.1; u.uFlash.value = 0.85; },
+    // 0 обычный, 0.5 замедленный (голубой), 1 в ледяной глыбе
+    setFrost(f) { frost = f < 0 ? 0 : f > 1 ? 1 : f; u.uFrost.value = frost; },
+    reset() { flash = 0; frost = 0; u.uFlash.value = 0; u.uFrost.value = 0; u.uWalk.value = 0; mesh.scale.setScalar(base); },
   };
 }

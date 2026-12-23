@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import * as Art from '../art/index.js';
 import { createQuality } from './quality.js';
 import { uncache } from '../art/util.js';
+import { WEAPONS } from './config.js';
 
 export { Art };
 
@@ -264,8 +265,24 @@ export function render(run, dt, preview, k = 1) {
     for (const w of run.pickups) w.h.update?.(adt);
     for (const p of run.shots) {
       const o = root(p.h);
-      o.position.set(mix(p.px, p.x, k), p.y, -mix(p.pd, p.d, k));
-      o.rotation.y = Math.PI - Math.atan2(p.vx, p.speed);
+      o.position.set(mix(p.px, p.x, k), mix(p.py, p.y, k), -mix(p.pd, p.d, k));
+      // мина и бумеранг крутятся сами - их не разворачиваем
+      if (p.id !== 'mortar' && p.id !== 'boomerang') o.rotation.y = Math.PI - Math.atan2(p.vx, p.speed);
+    }
+    for (const f of run.fx) {
+      f.h.group.position.set(f.x, 0, -f.d);
+      f.h.update(adt, Math.min(1, f.t / f.life));
+    }
+    if (run.beam) {
+      // луч всегда выходит из героя, даже между шагами логики
+      run.beam.set(rx, hz - 0.9, rx, hz - WEAPONS.laser.range, 1);
+      run.beam.update(adt);
+    }
+    const bolt = run.bolt;
+    if (bolt.h) {
+      bolt.points[0] = rx; bolt.points[2] = hz - 0.9;
+      bolt.h.set(bolt.points, bolt.count);
+      bolt.h.update(adt, Math.min(1, bolt.t / bolt.life));
     }
     for (const zn of run.zones) {
       if (!zn.h) continue;

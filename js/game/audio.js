@@ -74,11 +74,13 @@ const SFX = {
   shot_spear: [0.09, (t) => noise(t, 0.16, { vol: 0.14, type: 'bandpass', freq: 700, to: 2200 })],
   shot_bow: [0.08, (t) => { tone(520, t, 0.1, { type: 'triangle', vol: 0.14, to: 240 }); noise(t, 0.05, { vol: 0.04, type: 'highpass', freq: 3000 }); }],
   shot_crossbow: [0.08, (t) => { tone(340, t, 0.09, { type: 'square', vol: 0.08, to: 120 }); noise(t, 0.04, { vol: 0.1, freq: 2500 }); }],
-  shot_blunderbuss: [0.12, (t) => { noise(t, 0.22, { vol: 0.26, freq: 1800, to: 200 }); tone(130, t, 0.14, { type: 'sine', vol: 0.2, to: 50 }); }],
-  shot_minigun: [0.085, (t) => { noise(t, 0.05, { vol: 0.09, freq: 2600 }); tone(180, t, 0.04, { vol: 0.05, to: 90 }); }],
-  shot_rocket: [0.12, (t) => { noise(t, 0.35, { vol: 0.16, type: 'bandpass', freq: 300, to: 1400 }); tone(150, t, 0.2, { type: 'sawtooth', vol: 0.05, to: 320 }); }],
-  shot_laser: [0.11, (t) => tone(1500, t, 0.12, { type: 'sawtooth', vol: 0.06, to: 380 })],
-  shot_plasma: [0.12, (t) => { tone(420, t, 0.18, { type: 'sine', vol: 0.15, to: 950 }); tone(210, t, 0.18, { type: 'triangle', vol: 0.09, to: 480 }); }],
+  shot_boomerang: [0.12, (t) => { noise(t, 0.3, { vol: 0.13, type: 'bandpass', freq: 500, to: 1500 }); tone(300, t, 0.28, { type: 'triangle', vol: 0.09, to: 520 }); }],
+  shot_shotgun: [0.12, (t) => { noise(t, 0.22, { vol: 0.26, freq: 1800, to: 200 }); tone(130, t, 0.14, { type: 'sine', vol: 0.2, to: 50 }); }],
+  shot_freezer: [0.1, (t) => { tone(1900, t, 0.12, { type: 'sine', vol: 0.09, to: 900 }); noise(t, 0.1, { vol: 0.07, type: 'highpass', freq: 4500 }); }],
+  shot_lightning: [0.12, (t) => { noise(t, 0.16, { vol: 0.17, type: 'highpass', freq: 2200, to: 5000 }); tone(900, t, 0.1, { type: 'sawtooth', vol: 0.09, to: 120 }); }],
+  shot_mortar: [0.12, (t) => { tone(190, t, 0.2, { type: 'sine', vol: 0.3, to: 55 }); noise(t, 0.12, { vol: 0.12, freq: 700, to: 200 }); }],
+  shot_laser: [0.11, (t) => tone(500, t, 0.14, { type: 'sawtooth', vol: 0.09, to: 1500 })],
+  freeze: [0.12, (t) => arp(t, ['E6', 'B6', 'G#6'], 0.04, 0.16, { type: 'sine', vol: 0.13 })],
   boom: [0.12, (t) => { noise(t, 0.4, { vol: 0.28, freq: 900, to: 90 }); tone(90, t, 0.3, { type: 'sine', vol: 0.25, to: 40 }); }],
   hit: [0.06, (t) => tone(300, t, 0.05, { type: 'triangle', vol: 0.09, to: 170 })],
   pop: [0.05, (t) => { tone(260 + Math.random() * 160, t, 0.11, { type: 'sine', vol: 0.22, to: 900 }); noise(t, 0.06, { vol: 0.08, type: 'highpass', freq: 1800 }); }],
@@ -114,6 +116,37 @@ export function play(name) {
   if (t - (last[name] || 0) < s[0] || voices >= MAX_VOICES) return;
   last[name] = t;
   s[1](t + 0.005);
+}
+
+// Непрерывный гул луча. Запускается и глушится по состоянию игры, повторный вызов ничего не делает.
+let hum = null, humming = false;
+export function beam(on) {
+  on = on && soundOn && !!ctx && ctx.state === 'running';
+  if (on === humming) return;
+  humming = on;
+  log.push(on ? 'beam_on' : 'beam_off');
+  if (log.length > 50) log.shift();
+  const t = ctx.currentTime;
+  if (!on) {
+    const { gain, sources } = hum;
+    gain.gain.cancelScheduledValues(t);
+    gain.gain.setTargetAtTime(0, t, 0.03);
+    for (const o of sources) o.stop(t + 0.2);
+    hum = null;
+    return;
+  }
+  const gain = ctx.createGain(), filter = ctx.createBiquadFilter();
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.setTargetAtTime(0.055, t, 0.03);
+  filter.type = 'lowpass'; filter.frequency.value = 2400;
+  const sources = [110, 221, 663].map((freq) => {
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth'; o.frequency.value = freq;
+    o.connect(filter); o.start(t);
+    return o;
+  });
+  filter.connect(gain); gain.connect(sfxBus);
+  hum = { gain, sources };
 }
 
 // ---------- Музыка ----------

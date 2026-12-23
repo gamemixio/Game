@@ -113,6 +113,18 @@ export function flash(kind) {
   restart(e, ['hurt', 'evolve'], [kind]);
 }
 
+// Нагрев лазера на плашке оружия: --cool 0 (холодный) .. 1 (перегрет).
+let coolShown = '';
+export function cool(value, cooling) {
+  const v = (Math.round(value * 50) / 50).toString();
+  const key = v + cooling;
+  if (key === coolShown) return;
+  coolShown = key;
+  const e = $('hud-weapon');
+  e.style.setProperty('--cool', v);
+  e.classList.toggle('cooling', cooling);
+}
+
 // Всплывающие числа (пул DOM-элементов).
 const floats = [];
 let fi = 0;
@@ -144,7 +156,7 @@ export function floatText(x, y, msg, color = '#fff', size = 22) {
   }
 }
 
-export function buildLevels(levels, data, onPick) {
+export function buildLevels(levels, data, onPick, weapons) {
   const grid = $('levels-grid');
   if (!grid) return;
   grid.textContent = '';
@@ -158,7 +170,7 @@ export function buildLevels(levels, data, onPick) {
     if (n > data.unlocked) b.classList.add('locked');
     if (n === data.unlocked) b.classList.add('current');
     const stars = [0, 1, 2].map((s) => `<i class="star${s < data.stars[i] ? ' on' : ''}"></i>`).join('');
-    b.innerHTML = `<span class="level-num">${n}</span><span class="level-name"></span><span class="stars">${stars}</span>`;
+    b.innerHTML = `<span class="level-num">${n}</span><span class="level-name"></span><img class="level-weapon" src="${weapons[def.unlock].icon}" alt=""><span class="stars">${stars}</span>`;
     b.querySelector('.level-name').textContent = t('theme.' + def.theme);
     b.addEventListener('click', () => onPick(n));
     grid.appendChild(b);

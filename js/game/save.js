@@ -1,5 +1,5 @@
 // Сохранение в localStorage, устойчивое к битым данным.
-import { SHOP, LEVELS } from './config.js';
+import { SHOP, LEVELS, SPECIAL } from './config.js';
 import { LANGS } from '../i18n/index.js';
 
 const KEY = 'levelupper.save.v1';
@@ -7,7 +7,8 @@ const KEY = 'levelupper.save.v1';
 function fresh() {
   return { coins: 0, unlocked: 1, stars: LEVELS.map(() => 0),
     upgrades: { damage: 0, health: 0, rate: 0, magnet: 0 }, music: true, sound: true,
-    lang: '' }; // '' - как на телефоне
+    lang: '', // '' - как на телефоне
+    seen: [] }; // особое оружие, уже объявленное как новое
 }
 const int = (v, a, b, d) => (Number.isFinite(v) ? Math.min(b, Math.max(a, Math.floor(v))) : d);
 
@@ -22,6 +23,7 @@ function sanitize(raw) {
   d.music = raw.music !== false;
   d.sound = raw.sound !== false;
   d.lang = LANGS.some((l) => l.code === raw.lang) ? raw.lang : '';
+  if (Array.isArray(raw.seen)) d.seen = SPECIAL.filter((id) => raw.seen.includes(id));
   return d;
 }
 

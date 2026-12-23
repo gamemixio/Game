@@ -1,5 +1,5 @@
 // Забег по уровню: состояние и шаг логики (одинаковый для игры и тестов).
-import { HERO, RULES, ZOMBIE, WEAPON_ORDER, OBSTACLE } from './config.js';
+import { HERO, RULES, ZOMBIE, WEAPONS, OBSTACLE } from './config.js';
 import { buildLevel, resolveFork, gateLabel } from './level.js';
 import { obstacleD, obstacleX, spikesUp, collides, sweep, halfWidth } from './obstacles.js';
 import { rand } from './rng.js';
@@ -8,11 +8,12 @@ import * as audio from './audio.js';
 import * as ui from './ui.js';
 import { keys } from './input.js';
 import { maxHpFor, magnetRadius, collectOrb, collectWeapon, applyGate, hurtHero } from './player.js';
-import { shoot, updateShots, addZombie, updateZombies } from './combat.js';
+import { addZombie, updateZombies } from './combat.js';
+import { fire, updateShots, createBoltState } from './weapons.js';
 import { spawnBoss, engageBoss, updateBoss } from './boss.js';
 import { isDanger } from './risk.js';
-import { data } from './save.js';
-import { t } from '../i18n/index.js';
+import { data, persist } from './save.js';
+import { t, upper } from '../i18n/index.js';
 
 const { Art } = world;
 let runSeq = 0;
@@ -28,6 +29,7 @@ export function createRun(level) {
     cooldown: 0.4, dmgMult: 1, rateMult: 1, x2: 0, coins: 0, kills: 0, t: 0,
     slow: 0, hitstop: 0, shake: 0, warnT: 0, cause: '', miniIdx: 0,
     idx: 0, forkIdx: 0, side: 0, forkHint: -1,
+    heat: 0, coolT: 0, beam: null, beamOn: false, bolt: createBoltState(), fx: [],
     zombies: [], orbs: [], gates: [], pickups: [], shots: [], zones: [], scenery: [], obstacles: [], boss: null,
     safeT: 0, warnedTo: -100, toastSeen: ui.toasts.count, toastT: 0,
   };
@@ -54,10 +56,20 @@ function prepare(run) {
   for (const [type, n] of [['xp', 20], ['coin', 10], ['heart', 3], ['bad', 10]]) {
     world.reserve('orb:' + type, () => Art.createOrb(type), n);
   }
-  // оружие с развилок заранее неизвестно: готовим всё от начального и лучше
-  for (const id of WEAPON_ORDER.slice(WEAPON_ORDER.indexOf(def.start))) {
-    world.reserve('pickup:' + id, () => Art.createWeaponPickup(id), 1);
-    world.reserve('shot:' + id, () => Art.createProjectile(id), id === def.start ? 24 : 6);
+  // оружие с развилок заранее неизвестно: готовим весь набор уровня от начального и его эффекты
+  const ids = run.L.weapons.filter((id) => WEAPONS[id].tier >= WEAPONS[def.start].tier);
+  for (const id of ids) {
+    const w = WEAPONS[id];
+    if (id !== def.start) world.reserve('pickup:' + id, () => Art.createWeaponPickup(id), 1);
+    // лучу и молнии снаряды не нужны
+    if (w.speed) world.reserve('shot:' + id, () => Art.createProjectile(id), id === def.start || w.pellets ? 30 : 6);
+  }
+  if (ids.includes('lightning')) world.reserve('bolt', () => Art.createBolt(), 1);
+  if (ids.includes('laser')) world.reserve('beam', () => Art.createBeam(), 1);
+  if (ids.includes('mortar')) {
+    const { blast, fireRadius } = WEAPONS.mortar;
+    world.reserve('blast:' + blast, () => Art.createBlast(blast), 4);
+    world.reserve('fire:' + fireRadius, () => Art.createFire(fireRadius), 6);
   }
   reserveGates(items);
   for (const type of Object.keys(OBSTACLE.types)) {
@@ -315,10 +327,23 @@ function remember(run) {
   run.px = run.x; run.pd = run.d;
   for (const z of run.zombies) { z.px = z.x; z.pd = z.d; }
   for (const o of run.orbs) { o.px = o.x; o.pd = o.d; }
-  for (const p of run.shots) { p.px = p.x; p.pd = p.d; }
+  for (const p of run.shots) { p.px = p.x; p.pd = p.d; p.py = p.y; }
   for (const o of run.obstacles) { o.px = o.x; o.pd = o.cur; }
   for (const z of run.zones) { z.px = z.x; z.pt = z.t; }
   if (run.boss) run.boss.px = run.boss.x;
+}
+
+// ниже полос здоровья (и с вырезом) и ниже щитов развилки, но выше героя
+const FORK_TOP = '44%';
+// «Выбирай сторону», а когда на щите впервые оружие этого уровня - крупно его название.
+function announceFork(run, fork) {
+  audio.play('fork');
+  const id = run.L.def.unlock;
+  if (!data.seen.includes(id) && fork.sides.some((s) => s.weaponId === id)) {
+    data.seen.push(id);
+    persist();
+    ui.toast(t('toast.newWeapon', { w: upper(t('weapon.' + id)) }), 'epic', { seconds: 1.6, top: FORK_TOP });
+  } else ui.toast(t('toast.choose'), 'epic', { seconds: 0.8, top: FORK_TOP });
 }
 
 export function stepRun(run, dt, onResult, onEnd) {
@@ -353,13 +378,12 @@ export function stepRun(run, dt, onResult, onEnd) {
     while (f < run.L.forks.length && run.L.forks[f].d <= run.d) f++;
     if (f < run.L.forks.length && f !== run.forkHint && run.L.forks[f].sides.length && run.L.forks[f].d - run.d < 38) {
       run.forkHint = f;
-      audio.play('fork');
-      ui.toast(t('toast.choose'), 'epic', { seconds: 0.8, top: '19%' });
+      announceFork(run, run.L.forks[f]);
     }
   }
   materialize(run);
   updateSigns(run);
-  if (!run.over) shoot(run, dt);
+  fire(run, dt);
   updateShots(run, dt);
   updateZombies(run, dt);
   collide(run, dt);

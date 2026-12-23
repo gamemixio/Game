@@ -1,6 +1,6 @@
 const assert = require('assert');
 const MAX = { coins: 0, unlocked: 6, stars: [0, 0, 0, 0, 0, 0], upgrades: { damage: 10, health: 10, rate: 8, magnet: 5 } };
-const ORDER = ['stone', 'spear', 'bow', 'crossbow', 'blunderbuss', 'minigun', 'rocket', 'laser', 'plasma'];
+const ORDER = ['stone', 'spear', 'bow', 'crossbow', 'boomerang', 'shotgun', 'freezer', 'lightning', 'mortar', 'laser'];
 
 // Проходит все развилки уровня выбранной стороной, пытаясь перелезть через барьер.
 function forkProbe({ level, side }) {
@@ -54,13 +54,15 @@ module.exports = [
     assert(n >= 20, 'проверено развилок: ' + n);
     return 'развилок: ' + n;
   }],
-  ['каждый щит развилки предлагает оружие лучше нынешнего (иначе выбора нет)', async ({ open }) => {
+  ['щит большой стороны всегда лучше нынешнего оружия, малой - не хуже', async ({ open }) => {
     const { page } = await open({ save: MAX });
     const bad = [];
     for (let level = 1; level <= 6; level++) {
       const r = await page.evaluate(forkProbe, { level, side: 'big' });
-      r.out.forEach((f, i) => f.signs.filter((s) => Math.sign(s.x) !== f.sgn)
-        .forEach((s) => { if (ORDER.indexOf(s.weapon) <= ORDER.indexOf(f.entry)) bad.push(`L${level} №${i + 1}: щит ${s.weapon}, в руках уже ${f.entry}`); }));
+      r.out.forEach((f, i) => f.signs.forEach((s) => {
+        const diff = ORDER.indexOf(s.weapon) - ORDER.indexOf(f.entry);
+        if (diff < 0 || (Math.sign(s.x) === f.sgn && !diff)) bad.push(`L${level} №${i + 1}: щит ${s.weapon}, в руках уже ${f.entry}`);
+      }));
     }
     assert.deepStrictEqual(bad, []);
   }],

@@ -15,7 +15,7 @@ export function spawnBoss(run, mini, d) {
   const h = world.acquire(`boss:${def.theme}:${mini ? 1 : 0}`, () => Art.createBoss(def.theme, mini));
   run.boss = {
     mini, cfg, h, d, x: 0, hp: cfg.hp, maxHp: cfg.hp, r: mini ? 1.5 : 2.1,
-    state: 'wait', anim: 'idle', t: 0, budget: 0, st: 0, cd: 1, enraged: false, pulse: 0, attackT: 0,
+    state: 'wait', anim: 'idle', t: 0, budget: 0, st: 0, cd: 1, chillT: 0, enraged: false, pulse: 0, attackT: 0,
     name: t(mini ? 'boss.mini' : 'boss.' + def.theme),
   };
 }
@@ -197,7 +197,9 @@ export function updateBoss(run, dt) {
       run.zones.splice(i--, 1);
     }
   }
-  if (!run.zones.length && (b.cd -= dt) <= 0) {
+  // замороженный босс чуть реже начинает атаки; сами удары и щит не меняются
+  if (b.chillT > 0) b.chillT -= dt;
+  if (!run.zones.length && (b.cd -= dt * (b.chillT > 0 ? 0.75 : 1)) <= 0) {
     if (b.fury) { b.cd = 0.1; furyWave(run); return; }
     b.cd = b.cfg.cd * (b.enraged ? 0.5 : 1) * 0.6;
     attack(run, b);

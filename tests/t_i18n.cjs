@@ -27,7 +27,7 @@ const SAME_AS_EN = {
   'toast.level': ['de'], 'toast.levelUp': ['de'], 'toast.xp': LATIN,
   'shop.max': ['de', 'fr', 'it'], 'shop.magnet': ['de'], 'shop.level': ['de'],
   'gate.xp': LATIN, 'gate.x2': LATIN, 'gate.hp': CODES,
-  'weapon.minigun': ['de', 'es', 'fr', 'it', 'pl'], 'weapon.laser': ['de', 'fr', 'it', 'pl', 'pt'], 'weapon.plasma': ['de', 'es', 'fr', 'it', 'pt'],
+  'weapon.laser': ['de', 'fr', 'it', 'pl', 'pt'], 'weapon.boomerang': ['fr', 'it', 'tr'],
 };
 
 // тихий режим без анимаций: меряем то, что в итоге увидит игрок
@@ -58,7 +58,7 @@ async function layout({ name, code }) {
     }
     if (name === 'game') {
       ui.text('boss-name', ['meadow', 'desert', 'snow', 'city', 'lava', 'space'].map((k) => i18n.t('boss.' + k)).sort((a, b) => b.length - a.length)[0]);
-      ui.text('hud-weapon-name', i18n.t('weapon.minigun'));
+      ui.text('hud-weapon-name', i18n.t('weapon.shotgun'));
     }
   }
   await document.fonts.ready;
@@ -110,7 +110,8 @@ async function toasts() {
   for (const k of ['obstacle', 'choose', 'bossDown', 'miniWin', 'bossAngry', 'bossFleeing', 'bossGone']) list.push(t('toast.' + k));
   for (const th of ['meadow', 'desert', 'snow', 'city', 'lava', 'space']) list.push(t('toast.level', { n: 6, name: upper(t('theme.' + th)) }));
   for (let i = 0; i < 4; i++) list.push(t('era.' + i));
-  for (const w of ['stone', 'spear', 'bow', 'crossbow', 'blunderbuss', 'minigun', 'rocket', 'laser', 'plasma']) list.push(upper(t('weapon.' + w)) + '!');
+  for (const w of ['stone', 'spear', 'bow', 'crossbow', 'boomerang', 'shotgun', 'freezer', 'lightning', 'mortar', 'laser']) list.push(upper(t('weapon.' + w)) + '!');
+      for (const w of ['boomerang', 'shotgun', 'freezer', 'lightning', 'mortar', 'laser']) list.push(t('toast.newWeapon', { w: upper(t('weapon.' + w)) }));
   list.push(t('gate.x2'), t('gate.xp', { v: '+20' }), t('gate.hp', { v: '−25' }), t('gate.dmg', { v: '+20' }), t('gate.rate', { v: '−15' }));
   const bad = [];
   const el = document.getElementById('toast');
@@ -198,7 +199,7 @@ module.exports = [
     const old = { coins: 77, unlocked: 3, stars: [3, 2, 0, 0, 0, 0], upgrades: { damage: 1, health: 0, rate: 0, magnet: 0 }, music: false, sound: true };
     const { page } = await open({ save: old, ctx: { locale: 'de-DE' } });
     const kept = await page.evaluate(() => __game.save());
-    assert.deepStrictEqual({ ...kept, lang: undefined }, { ...old, lang: undefined });
+    assert.deepStrictEqual({ ...kept, lang: undefined }, { ...old, lang: undefined, seen: [] });
     assert.strictEqual(kept.lang, '');
     await page.click('#btn-lang');
     assert.strictEqual(await page.locator('#lang-list button.lang-item').count(), 10);
