@@ -219,23 +219,70 @@ module.exports = [
     };
     const access = () => page.evaluate(() => JSON.parse(localStorage.getItem('levelupper.admin.v1')).access);
     const out = async () => { await page.click('#logout'); await page.waitForSelector('.login'); assert.strictEqual(await page.evaluate(() => localStorage.getItem('levelupper.admin.v1')), null); };
+    const revocations = async (n) => { for (let i = 0; i < 50 && revoked.length < n; i++) await page.waitForTimeout(100); assert.strictEqual(revoked.length, n); };
     const stale = async () => { const t = await access(); fake.expired.add(t); return t; };
     // сервер считает токен истёкшим, а часы телефона - ещё нет
     let old = await stale();
     await out();
-    assert.strictEqual(revoked.length, 1); assert.notStrictEqual(revoked[0], old);
+    await revocations(1); assert.notStrictEqual(revoked[0], old);
     fake.expired.clear(); await signIn(); await page.waitForSelector('.tiles');
     // истёк по часам
     old = await stale();
     await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('levelupper.admin.v1')); s.until = 0; localStorage.setItem('levelupper.admin.v1', JSON.stringify(s)); });
     const before = fake.count('/auth/v1/logout');
     await out();
+    await revocations(2); assert.notStrictEqual(revoked[1], old);
     assert.strictEqual(fake.count('/auth/v1/logout'), before + 1);
-    assert.strictEqual(revoked.length, 2); assert.notStrictEqual(revoked[1], old);
     fake.expired.clear(); await signIn(); await page.waitForSelector('.tiles');
     fake.offline = true;
     await out();
     assert.strictEqual(revoked.length, 2);
+  })],
+
+  ['обновление токена, опоздавшее после выхода или нового входа, не сохраняется и отзывается', (env) => withAdmin(env, async ({ page, fake, signIn, go }) => {
+    const answer = fake.answer.bind(fake);
+    const revoked = [], issued = [];
+    let slow = 0;
+    fake.answer = async (name, body, uid, token) => {
+      if (name === '/auth/v1/logout') revoked.push(token);
+      if (name !== 'token' || body.email !== undefined || !slow) return answer(name, body, uid, token);
+      await new Promise((r) => setTimeout(r, slow));
+      const out = await answer(name, body, uid, token);
+      issued.push(out[1].access_token);
+      return out;
+    };
+    const KEY = 'levelupper.admin.v1';
+    const stored = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY);
+    const expire = () => page.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.until = 0; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
+    const race = async (during) => {
+      const n = issued.length;
+      await expire(); slow = 1500;
+      await go('home'); await go('players'); await page.waitForTimeout(400);
+      await during();
+      while (issued.length === n) await page.waitForTimeout(100);
+      slow = 0; await page.waitForTimeout(2500);
+    };
+    // выход: мгновенный, и сессия не возвращается
+    await race(async () => {
+      await page.click('#logout');
+      await page.waitForSelector('.login', { timeout: 1000 });
+      assert.strictEqual(await stored(), null);
+    });
+    assert.strictEqual(await stored(), null);
+    assert(revoked.includes(issued.at(-1)), 'новый токен не отозван');
+    assert.strictEqual(await page.textContent('.login .error'), '');
+    await page.reload(); await page.waitForSelector('.login');
+    // обычные вход и обновление после этого работают
+    await signIn(); await page.waitForSelector('.tiles');
+    await expire(); const old = (await stored()).access;
+    await go('players'); await page.waitForSelector('.players, #total');
+    await page.waitForFunction(([k, a]) => JSON.parse(localStorage.getItem(k)).access !== a, [KEY, old]);
+    // пока обновляли, вошли заново (другая вкладка): новый вход не затирается и не выбрасывается
+    const other = { access: `at.${fake.admin}.77`, refresh: 'rt.other', until: Date.now() + 36e5 };
+    await race(() => page.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify(other)]));
+    assert.deepStrictEqual(await stored(), other);
+    assert(revoked.includes(issued.at(-1)));
+    assert(await page.isVisible('#top'));
   })],
 
   ['нечисловые монеты в подарке и кривая ссылка на игрока', (env) => withAdmin(env, async ({ page, fake, world, go }) => {

@@ -81,14 +81,15 @@ function showLogin(error) {
   view.replaceChildren(h('section', { class: 'card login' }, h('h1', {}, 'Level Upper: админка'), form));
 }
 
-async function leave(error) {
-  await api.logout();
+function leave(error) {
+  api.logout(); // локально забывает сразу; отзыв на сервере не ждём
   location.hash = '';
   showLogin(error);
 }
 
 // общая обработка: пропавший вход и отобранные права
 function expired(e) {
+  if (e.kind === 'gone') { if (!api.session() && !top.hidden) showLogin(); return true; }
   if (e.kind === 'lost') { leave('Вход истёк, войдите снова.'); return true; }
   if (e.code === 'NOT_ADMIN') { leave(message(e)); return true; }
   return false;

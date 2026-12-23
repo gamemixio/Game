@@ -30,9 +30,24 @@ async function token(rejected = '') {
     const s = session();
     if (!s) throw new NetError('lost');
     if (s.access !== rejected && s.until - Date.now() > 60000) return s.access;
+    // пока ждали ответ, могли выйти или войти заново (и в другой вкладке)
+    const changed = () => session()?.refresh !== s.refresh;
+    const current = () => {
+      const now = session();
+      if (now) return now.access;
+      throw new NetError('gone'); // вышли сами: это не «вход истёк»
+    };
     try {
-      keep(await post('/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh }));
+      const d = await post('/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh });
+      if (changed()) {
+        // опоздавший вход не сохраняем и отзываем
+        if (d?.access_token) post('/auth/v1/logout?scope=local', {}, d.access_token).catch(() => {});
+        return current();
+      }
+      keep(d);
     } catch (e) {
+      if (e.kind === 'gone') throw e;
+      if (changed()) return current();
       if (e.kind === 'api') throw new NetError('lost');
       // вызов с этим токеном не уходил: это не «неизвестный исход»
       e.notSent = true;
