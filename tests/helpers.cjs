@@ -15,6 +15,10 @@ function serve(root = ROOT) {
     const url = decodeURIComponent(req.url.split('?')[0]);
     let file = url.startsWith('/Game/') ? path.join(root, url.slice(6)) : null;
     if (file && url.endsWith('/')) file = path.join(file, 'index.html');
+    // папка без косой черты - переход, как на GitHub Pages
+    if (file?.startsWith(root) && !url.endsWith('/') && fs.existsSync(file) && fs.statSync(file).isDirectory()) {
+      res.writeHead(301, { Location: url + '/' }); res.end(); return;
+    }
     if (!file || !file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       misses.push(url); res.writeHead(404); res.end('nope'); return;
     }

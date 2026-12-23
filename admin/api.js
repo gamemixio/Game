@@ -62,9 +62,18 @@ export async function login(email, password) {
 
 export async function logout() {
   const s = session();
-  save(null);
-  // отзываем вход и на сервере; без сети хватит и того, что здесь он забыт
-  if (s) await post('/auth/v1/logout?scope=local', {}, s.access).catch(() => {});
+  save(null); // здесь вход забыт сразу, даже если до сервера не достучимся
+  if (!s) return;
+  // отзываем вход и на сервере; с истёкшим токеном он не примет, поэтому сначала обновляем
+  const revoke = (access) => post('/auth/v1/logout?scope=local', {}, access);
+  const fresh = async () => (await post('/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh })).access_token;
+  try {
+    if (s.until - Date.now() <= 60000) await revoke(await fresh());
+    else {
+      try { await revoke(s.access); }
+      catch (e) { if (e.status !== 401 && e.status !== 403) throw e; await revoke(await fresh()); }
+    }
+  } catch { /* нет связи или вход уже отозван */ }
 }
 
 export const isSessionKey = (key) => key === KEY;

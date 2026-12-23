@@ -138,27 +138,31 @@ function setBusy(on) {
 const lastLog = async () => (await api.rpc('admin_log_list', { p_limit: 1 }))[0]?.id || 0;
 
 // Действие, меняющее данные. Если ответ потерялся, не повторяем, а смотрим в журнал.
-async function act({ ask, run, match, done }) {
+// about - о ком действие: результат может показаться уже на чужой странице
+async function act({ about, ask, run, match, done, found: detail }) {
   if (busy) return;
   setBusy(true);
+  notice = null;
+  for (const old of view.querySelectorAll('.note.result')) old.remove();
+  const report = (kind, text) => { notice = { kind, about, text }; };
   const show = turn;
   let before = null;
   try {
-    if (!await confirmBox(ask) || show !== turn) return;
+    const question = typeof ask === 'function' ? await ask() : ask;
+    if (show !== turn || !await confirmBox(question) || show !== turn) return;
     before = await lastLog();
     const result = await run();
-    notice = { kind: 'ok', text: done(result) };
+    report('ok', await done(result, before));
   } catch (e) {
     if (expired(e)) return;
-    if (before === null || !unknown(e)) notice = { kind: 'error', text: message(e) };
+    if (before === null || !unknown(e)) report('error', message(e));
     else {
       try {
         const found = (await api.rpc('admin_log_list', { p_limit: 20 })).find((l) => l.id > before && match(l));
-        notice = found
-          ? { kind: 'ok', text: `Ответ сервера потерялся, но действие выполнено (журнал, ${date(found.created_at)}). Повторять не нужно.` }
-          : { kind: 'warn', text: 'Ответ сервера не получен, в журнале действия пока нет. Подождите минуту и проверьте «Журнал», прежде чем повторять.' };
+        if (found) report('ok', `Ответ сервера потерялся, но действие выполнено (журнал, ${date(found.created_at)}). ${detail ? detail(found) : ''}Повторять не нужно.`);
+        else report('warn', 'Ответ сервера не получен, в журнале действия пока нет. Подождите минуту и проверьте «Журнал», прежде чем повторять.');
       } catch {
-        notice = { kind: 'warn', text: 'Связь пропала: неизвестно, выполнено ли действие. Не повторяйте, пока не проверите «Журнал».' };
+        report('warn', 'Связь пропала: неизвестно, выполнено ли действие. Не повторяйте, пока не проверите «Журнал».');
       }
     }
   } finally {
@@ -254,7 +258,8 @@ function giftForm(items, player, send) {
   button.addEventListener('click', () => {
     const n = Number(coins.value || 0), message_ = text.value.trim(), id = item?.value || null;
     problem.textContent = '';
-    if (!Number.isInteger(n) || n < 0 || n > 1e9) problem.textContent = 'Монеты: целое число от 0 до миллиарда.';
+    // «--» или «1e» поле числа отдаёт как пустую строку
+    if (coins.validity.badInput || !Number.isInteger(n) || n < 0 || n > 1e9) problem.textContent = 'Монеты: целое число от 0 до миллиарда.';
     else if (!n && !message_ && !id) problem.textContent = 'Подарок пустой: добавьте монеты, сообщение или предмет.';
     else send(n, message_, id);
   });
@@ -287,11 +292,18 @@ async function pageAll(show) {
 function takeNotice() {
   const n = notice;
   notice = null;
-  return n && note(n.kind, n.text);
+  if (!n) return n;
+  const e = note(n.kind, n.about ? [n.about(), ': '] : null, n.text);
+  e.classList.add('result');
+  return e;
 }
 
 async function pagePlayer(show, id) {
   let p, items;
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
+    view.replaceChildren(takeNotice() || '', card('', h('p', {}, 'Нет такого игрока.'), h('a', { href: '#players' }, 'К списку игроков')));
+    return;
+  }
   try {
     [p, items] = await Promise.all([api.rpc('admin_player', { p_id: id }), api.rpc('admin_items')]);
   } catch (e) {
@@ -306,35 +318,51 @@ async function pagePlayer(show, id) {
   const coinError = h('p', { class: 'error', role: 'alert' });
   const coins = (sign) => () => {
     const n = Number(amount.value);
+    const match = (l) => l.action === 'coins' && l.player_id === id && Math.sign(l.amount) !== -sign;
     coinError.textContent = '';
     if (!Number.isInteger(n) || n < 1 || n > 1e9) { coinError.textContent = 'Введите целое число от 1 до миллиарда.'; return; }
     act({
-      ask: { title: `${sign > 0 ? 'Добавить' : 'Убрать'} ${num(n)} монет?`, lines: [who(), `Сейчас на счёте: ${num(p.coins)}`], ok: sign > 0 ? 'Добавить' : 'Убрать', danger: sign < 0 },
+      about: who,
+      // счёт перечитываем: пока карточка открыта, игрок мог заработать
+      ask: async () => {
+        const now = await api.rpc('admin_player', { p_id: id });
+        return { title: `${sign > 0 ? 'Добавить' : 'Убрать'} ${num(n)} монет?`, lines: [who(), `Сейчас на счёте: ${num(now.coins)}`], ok: sign > 0 ? 'Добавить' : 'Убрать', danger: sign < 0 };
+      },
       run: () => api.rpc('admin_add_coins', { p_id: id, p_amount: sign * n }),
-      match: (l) => l.action === 'coins' && l.player_id === id && Math.sign(l.amount) !== -sign,
-      done: (r) => `Готово: ${signed(r.coins - p.coins)}. Баланс: ${num(r.coins)}.`,
+      match,
+      found: (l) => `Изменение: ${signed(l.amount)}. `,
+      // сколько применено на самом деле (сервер не уводит счёт ниже нуля) - из журнала
+      done: async (r, before) => {
+        let entry;
+        try { entry = (await api.rpc('admin_log_list', { p_limit: 20 })).find((l) => l.id > before && match(l)); } catch { /* покажем только баланс */ }
+        return `${entry ? `Готово: ${signed(entry.amount)}.` : 'Готово.'} Баланс: ${num(r.coins)}.`;
+      },
     });
   };
 
   const ban = () => act({
+    about: who,
     ask: { title: p.banned ? 'Разбанить?' : 'Забанить?', lines: [who()], ok: p.banned ? 'Разбанить' : 'Забанить', danger: !p.banned },
     run: () => api.rpc('admin_set_ban', { p_id: id, p_banned: !p.banned }),
     match: (l) => l.player_id === id && l.action === (p.banned ? 'unban' : 'ban'),
     done: (r) => (r.banned ? 'Игрок забанен.' : 'Игрок разбанен.'),
   });
   const remove = () => act({
+    about: who,
     ask: { title: 'Удалить игрока?', lines: [who(), 'Ник, монеты, прогресс и история удаляются навсегда.'], ok: 'Удалить навсегда', danger: true, type: p.code },
     run: () => api.rpc('admin_delete_player', { p_id: id }),
     match: (l) => l.player_id === id && l.action === 'delete',
-    done: () => `Игрок #${p.code} удалён.`,
+    done: () => 'Игрок удалён.',
   });
   const gift = (n, text, item) => act({
+    about: who,
     ask: { title: 'Отправить подарок?', lines: [who(), ...giftLines(n, text, item)], ok: 'Отправить' },
     run: () => api.rpc('admin_send_gift', { p_player: id, p_coins: n, p_message: text, p_item: item, p_all: false }),
     match: (l) => l.action === 'gift' && l.player_id === id && l.amount === n,
     done: () => (p.banned ? 'Отправлено. Забаненный получит после разбана.' : 'Подарок отправлен.'),
   });
   const item = (name, itemId, verb, action, title) => act({
+    about: who,
     ask: { title, lines: [who(), bdi(itemId)], ok: verb },
     run: () => api.rpc(name, { p_id: id, p_item: itemId }),
     match: (l) => l.action === action && l.player_id === id && l.item_id === itemId,

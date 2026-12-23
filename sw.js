@@ -133,7 +133,10 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   // админка - отдельное приложение: в кэш игры не попадает
-  if (new URL(req.url).pathname.startsWith(new URL('./admin/', self.location.href).pathname)) return;
+  // и без косой черты тоже: сервер отвечает переходом 301, а такой ответ отсюда отдать нельзя
+  const path = new URL(req.url).pathname;
+  const admin = new URL('./admin', self.location.href).pathname;
+  if (path === admin || path.startsWith(admin + '/')) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const ctrl = new AbortController();

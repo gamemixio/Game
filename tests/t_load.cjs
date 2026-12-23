@@ -73,6 +73,13 @@ module.exports = [
       });
       assert.deepStrictEqual(cached, ['README.md']); // прочее кэшируется как раньше
       assert.deepStrictEqual(s.errors, []);
+      // переходы по адресу: админку сервис-воркер не трогает (и без косой черты), похожие адреса - как раньше
+      const tab = await s.context.newPage();
+      const open = async (path) => { const r = await tab.goto(server.url + path); return [new URL(tab.url()).pathname, r.status(), r.fromServiceWorker()]; };
+      assert.deepStrictEqual(await open('admin'), ['/Game/admin/', 200, false]);
+      assert.deepStrictEqual(await open('admin?x=1'), ['/Game/admin/', 200, false]);
+      assert.deepStrictEqual(await open('administrator'), ['/Game/administrator', 404, true]);
+      assert.deepStrictEqual(await open('admin.html'), ['/Game/admin.html', 404, true]);
     } finally { await s.close(); await server.close(); }
   }],
   ['офлайн после первой загрузки (сервер выключен)', async ({ browser }) => {

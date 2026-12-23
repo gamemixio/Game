@@ -144,6 +144,7 @@ module.exports = [
     assert.strictEqual(await coins(), 100);
     fake.delay = 200;
     await page.evaluate(() => { const b = document.getElementById('add'); b.click(); b.click(); });
+    await page.waitForSelector('dialog[open]');
     await page.evaluate(() => { const b = document.getElementById('confirm-yes'); b.click(); b.click(); });
     assert((await note('ok')).includes('+50'));
     assert.strictEqual(await coins(), 150);
@@ -164,12 +165,92 @@ module.exports = [
     assert.strictEqual(await coins(), 30);
     // не смогли даже прочитать журнал перед действием - ничего не отправлено
     const sent = fake.count('admin_add_coins');
-    await page.fill('#amount', '30'); await page.click('#add');
+    await page.fill('#amount', '30'); await page.click('#add'); await page.waitForSelector('dialog[open]');
     fake.offline = true; await yes(page);
     await page.waitForSelector('main .error');
     assert.strictEqual(fake.count('admin_add_coins'), sent);
     fake.offline = false;
     assert.strictEqual(await coins(), 30);
+  })],
+
+  ['монеты, пока игрок зарабатывает: в окне свежий счёт, в итоге - применённая сумма', (env) => withAdmin(env, async ({ page, world, go, note }) => {
+    const id = await world.player('Бегун', { coins: 100 });
+    const set = (n) => world.sql(`update game.players set coins = ${n} where id = ${pg.q(id)};`);
+    await go('player/' + id); await page.waitForSelector('#amount');
+    const result = async () => { const t = await note('ok'); await page.waitForSelector('#amount'); return t.replace(/\s/g, ' '); };
+    await set(500);
+    await page.fill('#amount', '100'); await page.click('#sub');
+    await page.waitForSelector('dialog[open]');
+    assert((await page.textContent('dialog')).includes('Сейчас на счёте: 500'));
+    await set(900); // заработал, пока окно открыто
+    await yes(page);
+    assert((await result()).includes('Готово: -100. Баланс: 800.'), await page.textContent('.note'));
+    // срез до нуля
+    await page.fill('#amount', '1000'); await page.click('#sub'); await page.waitForSelector('dialog[open]');
+    await set(30); await yes(page);
+    await page.waitForFunction(() => document.querySelector('.note.ok')?.textContent.includes('Баланс: 0.'));
+    assert((await page.textContent('.note.ok')).includes('Готово: -30.'));
+  })],
+
+  ['уведомление называет своего игрока и убирается при новом действии', (env) => withAdmin(env, async ({ page, fake, world, go, note }) => {
+    const a = await world.player('Алиса'), b = await world.player('Боря');
+    const codeA = await one(world, a, 'code');
+    await go('player/' + a); await page.waitForSelector('#ban');
+    await page.click('#ban'); await page.waitForSelector('dialog[open]');
+    fake.delay = 500;
+    await yes(page);
+    await page.waitForTimeout(100); // ушли, пока действие выполняется
+    await go('player/' + b);
+    const text = await note('ok');
+    assert(text.includes('Алиса') && text.includes('#' + codeA) && text.includes('забанен'), text);
+    fake.delay = 0;
+    await page.waitForSelector('#ban');
+    await page.click('#ban'); await page.waitForSelector('dialog[open]');
+    assert.strictEqual(await page.locator('.note.result').count(), 0);
+  })],
+
+  ['выход с истёкшим токеном отзывает вход; без сети всё равно выходит', (env) => withAdmin(env, async ({ page, fake, signIn }) => {
+    const revoked = [];
+    const answer = fake.answer.bind(fake);
+    fake.answer = async (name, body, uid, token) => {
+      if (name !== '/auth/v1/logout') return answer(name, body, uid, token);
+      if (fake.expired.has(token)) return [403, { code: 403, error_code: 'bad_jwt' }];
+      revoked.push(token); return [200, {}];
+    };
+    const access = () => page.evaluate(() => JSON.parse(localStorage.getItem('levelupper.admin.v1')).access);
+    const out = async () => { await page.click('#logout'); await page.waitForSelector('.login'); assert.strictEqual(await page.evaluate(() => localStorage.getItem('levelupper.admin.v1')), null); };
+    const stale = async () => { const t = await access(); fake.expired.add(t); return t; };
+    // сервер считает токен истёкшим, а часы телефона - ещё нет
+    let old = await stale();
+    await out();
+    assert.strictEqual(revoked.length, 1); assert.notStrictEqual(revoked[0], old);
+    fake.expired.clear(); await signIn(); await page.waitForSelector('.tiles');
+    // истёк по часам
+    old = await stale();
+    await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('levelupper.admin.v1')); s.until = 0; localStorage.setItem('levelupper.admin.v1', JSON.stringify(s)); });
+    const before = fake.count('/auth/v1/logout');
+    await out();
+    assert.strictEqual(fake.count('/auth/v1/logout'), before + 1);
+    assert.strictEqual(revoked.length, 2); assert.notStrictEqual(revoked[1], old);
+    fake.expired.clear(); await signIn(); await page.waitForSelector('.tiles');
+    fake.offline = true;
+    await out();
+    assert.strictEqual(revoked.length, 2);
+  })],
+
+  ['нечисловые монеты в подарке и кривая ссылка на игрока', (env) => withAdmin(env, async ({ page, fake, world, go }) => {
+    const id = await world.player('Петя');
+    await go('player/' + id); await page.waitForSelector('.gift-send');
+    for (const junk of ['--', '1e']) {
+      await page.fill('.gift-coins', '');
+      await page.locator('.gift-coins').pressSequentially(junk);
+      await page.fill('.gift-text', 'текст'); await page.click('.gift-send');
+      assert.strictEqual(await page.locator('dialog[open]').count(), 0, junk);
+      assert((await page.textContent('main')).includes('Монеты: целое число'), junk);
+    }
+    const calls = fake.count('admin_player');
+    await go('player/abc'); await page.waitForSelector('text=Нет такого игрока.');
+    assert.strictEqual(fake.count('admin_player'), calls);
   })],
 
   ['бан, подарки одному и всем, журнал, предметы, удаление по короткому ID', (env) => withAdmin(env, async ({ page, fake, world, go, note }) => {
