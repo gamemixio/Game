@@ -1,6 +1,6 @@
 // Тексты политики конфиденциальности и страницы удаления аккаунта.
 // Писать только то, что игра и сервер делают на самом деле.
-const ISSUES = 'https://github.com/gamemixio/Game/issues';
+const MAIL = 'levelupperai@gmail.com';
 
 // p: название, [заголовок, абзац...] ... ; d: страница удаления
 const TEXT = {
@@ -13,8 +13,8 @@ const TEXT = {
     ['На вашем устройстве', 'В памяти браузера лежат ключ входа, настройки, прогресс и ещё не отправленные забеги.'],
     ['Аккаунт привязан к устройству', 'Он держится на ключе в памяти браузера. Если стереть данные сайта или сменить телефон, вернуть аккаунт не получится.'],
     ['Как удалить', 'В игре: кнопка профиля на главном экране, затем «Удалить аккаунт».'],
-    ['Связь', 'Напишите на странице ниже. Она публичная, её видят все: указывайте только короткий ID, без личных данных.']],
-    d: ['Удаление аккаунта', 'Откройте игру, нажмите кнопку профиля на главном экране, затем «Удалить аккаунт» и подтвердите. Нужен интернет. Ник, монеты и прогресс удаляются сразу и навсегда.', 'Если открыть игру нельзя, напишите на странице ниже короткий ID из профиля. Страница публичная: не пишите личных данных. Владелец удалит аккаунт вручную.'], link: 'Политика конфиденциальности', del: 'Удаление аккаунта' },
+    ['Связь', 'Напишите на levelupperai@gmail.com и укажите короткий ID из профиля. Письмо и ваш адрес увидит владелец игры, они используются только для ответа.']],
+    d: ['Удаление аккаунта', 'Откройте игру, нажмите кнопку профиля на главном экране, затем «Удалить аккаунт» и подтвердите. Нужен интернет. Ник, монеты и прогресс удаляются сразу и навсегда.', 'Если открыть игру нельзя, напишите на levelupperai@gmail.com и укажите короткий ID из профиля. Письмо и ваш адрес увидит владелец игры и использует только для ответа. Аккаунт он удалит вручную.'], s: 'удаление аккаунта', link: 'Политика конфиденциальности', del: 'Удаление аккаунта' },
   uk: { name: 'Українська', p: ['Політика конфіденційності',
     ['Що ми зберігаємо', 'ID та короткий ID гравця, нік, мову, дату реєстрації, останній вхід, версію гри, монети, прогрес і прокачування, номер генератора рівнів, бан, позначку про підозрілі результати, історію монет і забігів, предмети та подарунки. Пошту, ім’я, телефон і відомості про пристрій наші таблиці не зберігають.'],
     ['Навіщо', 'Щоб зберігати монети та прогрес, не давати їх накручувати й блокувати порушників.'],
@@ -24,8 +24,8 @@ const TEXT = {
     ['На вашому пристрої', 'У пам’яті браузера лежать ключ входу, налаштування, прогрес і ще не надіслані забіги.'],
     ['Акаунт прив’язаний до пристрою', 'Він тримається на ключі в пам’яті браузера. Якщо стерти дані сайту або змінити телефон, повернути акаунт не вийде.'],
     ['Як видалити', 'У грі: кнопка профілю на головному екрані, потім «Видалити акаунт».'],
-    ['Зв’язок', 'Напишіть на сторінці нижче. Вона публічна, її бачать усі: вказуйте лише короткий ID, без особистих даних.']],
-    d: ['Видалення акаунта', 'Відкрийте гру, натисніть кнопку профілю на головному екрані, потім «Видалити акаунт» і підтвердьте. Потрібен інтернет. Нік, монети та прогрес видаляються одразу й назавжди.', 'Якщо відкрити гру не можна, напишіть на сторінці нижче короткий ID з профілю. Сторінка публічна: не пишіть особистих даних. Власник видалить акаунт вручну.'], link: 'Політика конфіденційності', del: 'Видалення акаунта' },
+    ['Зв’язок', 'Напишіть на levelupperai@gmail.com і вкажіть короткий ID з профілю. Лист і вашу адресу побачить власник гри, вони використовуються лише для відповіді.']],
+    d: ['Видалення акаунта', 'Відкрийте гру, натисніть кнопку профілю на головному екрані, потім «Видалити акаунт» і підтвердьте. Потрібен інтернет. Нік, монети та прогрес видаляються одразу й назавжди.', 'Якщо відкрити гру не можна, напишіть на levelupperai@gmail.com і вкажіть короткий ID з профілю. Лист і вашу адресу побачить власник гри та використає лише для відповіді. Акаунт він видалить вручну.'], s: 'видалення акаунта', link: 'Політика конфіденційності', del: 'Видалення акаунта' },
   en: { name: 'English', p: ['Privacy Policy',
     ['What we store', 'Player ID and short ID, nickname, language, registration date, last sign-in, game version, coins, progress and upgrades, level generator number, ban status, a mark for suspicious results, history of coins and runs, items and gifts. Our tables do not store email, real name, phone number or device details.'],
     ['Why', 'To keep your coins and progress, to stop cheating and to block rule breakers.'],
@@ -35,8 +35,8 @@ const TEXT = {
     ['On your device', 'The browser storage holds your sign-in key, settings, progress and runs not yet sent.'],
     ['The account is tied to the device', 'It depends on a key in the browser storage. If you clear the site data or switch phones, the account cannot be recovered.'],
     ['How to delete', 'In the game: the profile button on the main screen, then “Delete account”.'],
-    ['Contact', 'Write on the page below. It is public and anyone can read it: give only your short ID, no personal data.']],
-    d: ['Deleting your account', 'Open the game, tap the profile button on the main screen, then “Delete account” and confirm. Internet is required. Your nickname, coins and progress are deleted at once and for good.', 'If you cannot open the game, post your short ID from the profile on the page below. The page is public: do not write personal data. The owner will delete the account by hand.'], link: 'Privacy Policy', del: 'Deleting your account' },
+    ['Contact', 'Write to levelupperai@gmail.com and give the short ID from your profile. The game’s owner sees your message and address and uses them only to reply.']],
+    d: ['Deleting your account', 'Open the game, tap the profile button on the main screen, then “Delete account” and confirm. Internet is required. Your nickname, coins and progress are deleted at once and for good.', 'If you cannot open the game, write to levelupperai@gmail.com and give the short ID from your profile. The game’s owner sees your message and address and uses them only to reply. The account will be deleted by hand.'], s: 'delete account', link: 'Privacy Policy', del: 'Deleting your account' },
   de: { name: 'Deutsch', p: ['Datenschutzerklärung',
     ['Was wir speichern', 'Spieler-ID und Kurz-ID, Name im Spiel, Sprache, Datum der Registrierung, letzte Anmeldung, Spielversion, Münzen, Fortschritt und Verbesserungen, Nummer des Levelgenerators, Sperre, Vermerk über verdächtige Ergebnisse, Verlauf der Münzen und Läufe, Gegenstände und Geschenke. Unsere Tabellen speichern keine E-Mail, keinen echten Namen, keine Telefonnummer und keine Gerätedaten.'],
     ['Wozu', 'Um Münzen und Fortschritt zu sichern, Schummeln zu verhindern und Regelbrecher zu sperren.'],
@@ -46,8 +46,8 @@ const TEXT = {
     ['Auf deinem Gerät', 'Im Browserspeicher liegen der Anmeldeschlüssel, Einstellungen, Fortschritt und noch nicht gesendete Läufe.'],
     ['Das Konto ist an das Gerät gebunden', 'Es hängt an einem Schlüssel im Browserspeicher. Wenn du die Websitedaten löschst oder das Telefon wechselst, lässt sich das Konto nicht wiederherstellen.'],
     ['So löschst du es', 'Im Spiel: Profil-Knopf auf dem Startbildschirm, dann „Konto löschen“.'],
-    ['Kontakt', 'Schreib auf der Seite unten. Sie ist öffentlich und für alle lesbar: Gib nur deine Kurz-ID an, keine persönlichen Daten.']],
-    d: ['Konto löschen', 'Öffne das Spiel, tippe auf dem Startbildschirm auf den Profil-Knopf, dann auf „Konto löschen“ und bestätige. Dafür ist Internet nötig. Name, Münzen und Fortschritt werden sofort und endgültig gelöscht.', 'Wenn du das Spiel nicht öffnen kannst, schreib deine Kurz-ID aus dem Profil auf der Seite unten. Die Seite ist öffentlich: keine persönlichen Daten. Der Betreiber löscht das Konto von Hand.'], link: 'Datenschutzerklärung', del: 'Konto löschen' },
+    ['Kontakt', 'Schreib an levelupperai@gmail.com und nenne die Kurz-ID aus deinem Profil. Der Betreiber des Spiels sieht deine Nachricht und Adresse und nutzt sie nur, um zu antworten.']],
+    d: ['Konto löschen', 'Öffne das Spiel, tippe auf dem Startbildschirm auf den Profil-Knopf, dann auf „Konto löschen“ und bestätige. Dafür ist Internet nötig. Name, Münzen und Fortschritt werden sofort und endgültig gelöscht.', 'Wenn du das Spiel nicht öffnen kannst, schreib an levelupperai@gmail.com und nenne die Kurz-ID aus deinem Profil. Der Betreiber sieht deine Nachricht und Adresse und nutzt sie nur, um zu antworten. Er löscht das Konto von Hand.'], s: 'Konto löschen', link: 'Datenschutzerklärung', del: 'Konto löschen' },
   es: { name: 'Español', p: ['Política de privacidad',
     ['Qué guardamos', 'ID e ID corto del jugador, apodo, idioma, fecha de registro, último acceso, versión del juego, monedas, progreso y mejoras, número del generador de niveles, bloqueo, marca de resultados sospechosos, historial de monedas y partidas, objetos y regalos. Nuestras tablas no guardan correo, nombre real, teléfono ni datos del dispositivo.'],
     ['Para qué', 'Para conservar tus monedas y progreso, evitar trampas y bloquear a quien incumpla las reglas.'],
@@ -57,8 +57,8 @@ const TEXT = {
     ['En tu dispositivo', 'El almacenamiento del navegador guarda la clave de acceso, los ajustes, el progreso y las partidas aún no enviadas.'],
     ['La cuenta está ligada al dispositivo', 'Depende de una clave guardada en el navegador. Si borras los datos del sitio o cambias de teléfono, la cuenta no se puede recuperar.'],
     ['Cómo borrarla', 'En el juego: botón de perfil en la pantalla principal y luego «Borrar cuenta».'],
-    ['Contacto', 'Escribe en la página de abajo. Es pública y cualquiera puede leerla: indica solo tu ID corto, sin datos personales.']],
-    d: ['Borrar la cuenta', 'Abre el juego, toca el botón de perfil en la pantalla principal, luego «Borrar cuenta» y confirma. Hace falta internet. El apodo, las monedas y el progreso se borran al instante y para siempre.', 'Si no puedes abrir el juego, escribe en la página de abajo el ID corto de tu perfil. La página es pública: no escribas datos personales. El dueño borrará la cuenta a mano.'], link: 'Política de privacidad', del: 'Borrar la cuenta' },
+    ['Contacto', 'Escribe a levelupperai@gmail.com e indica el ID corto de tu perfil. El dueño del juego ve tu mensaje y tu dirección y los usa solo para responderte.']],
+    d: ['Borrar la cuenta', 'Abre el juego, toca el botón de perfil en la pantalla principal, luego «Borrar cuenta» y confirma. Hace falta internet. El apodo, las monedas y el progreso se borran al instante y para siempre.', 'Si no puedes abrir el juego, escribe a levelupperai@gmail.com e indica el ID corto de tu perfil. El dueño del juego ve tu mensaje y tu dirección y los usa solo para responderte. Borrará la cuenta a mano.'], s: 'borrar la cuenta', link: 'Política de privacidad', del: 'Borrar la cuenta' },
   fr: { name: 'Français', p: ['Politique de confidentialité',
     ['Ce que nous conservons', 'ID et ID court du joueur, pseudo, langue, date d’inscription, dernière connexion, version du jeu, pièces, progression et améliorations, numéro du générateur de niveaux, blocage, marque de résultats suspects, historique des pièces et des parties, objets et cadeaux. Nos tables ne contiennent ni e-mail, ni vrai nom, ni téléphone, ni informations sur l’appareil.'],
     ['Pourquoi', 'Pour garder tes pièces et ta progression, empêcher la triche et bloquer les contrevenants.'],
@@ -68,8 +68,8 @@ const TEXT = {
     ['Sur ton appareil', 'Le stockage du navigateur contient la clé de connexion, les réglages, la progression et les parties pas encore envoyées.'],
     ['Le compte est lié à l’appareil', 'Il dépend d’une clé gardée dans le navigateur. Si tu effaces les données du site ou changes de téléphone, le compte est irrécupérable.'],
     ['Comment le supprimer', 'Dans le jeu\u00a0: bouton profil sur l’écran principal, puis «\u00a0Supprimer\u00a0».'],
-    ['Contact', 'Écris sur la page ci-dessous. Elle est publique et lisible par tous : indique seulement ton ID court, aucune donnée personnelle.']],
-    d: ['Suppression du compte', 'Ouvre le jeu, touche le bouton profil sur l’écran principal, puis «\u00a0Supprimer\u00a0» et confirme. Internet est nécessaire. Le pseudo, les pièces et la progression sont supprimés aussitôt et définitivement.', 'Si tu ne peux pas ouvrir le jeu, écris sur la page ci-dessous l’ID court de ton profil. La page est publique\u00a0: n’écris aucune donnée personnelle. Le propriétaire supprimera le compte à la main.'], link: 'Politique de confidentialité', del: 'Suppression du compte' },
+    ['Contact', 'Écris à levelupperai@gmail.com et indique l’ID court de ton profil. Le propriétaire du jeu voit ton message et ton adresse et ne s’en sert que pour te répondre.']],
+    d: ['Suppression du compte', 'Ouvre le jeu, touche le bouton profil sur l’écran principal, puis «\u00a0Supprimer\u00a0» et confirme. Internet est nécessaire. Le pseudo, les pièces et la progression sont supprimés aussitôt et définitivement.', 'Si tu ne peux pas ouvrir le jeu, écris à levelupperai@gmail.com et indique l’ID court de ton profil. Le propriétaire du jeu voit ton message et ton adresse et ne s’en sert que pour te répondre. Il supprimera le compte à la main.'], s: 'suppression du compte', link: 'Politique de confidentialité', del: 'Suppression du compte' },
   it: { name: 'Italiano', p: ['Informativa sulla privacy',
     ['Cosa conserviamo', 'ID e ID breve del giocatore, nickname, lingua, data di registrazione, ultimo accesso, versione del gioco, monete, progressi e potenziamenti, numero del generatore di livelli, blocco, segnalazione di risultati sospetti, cronologia di monete e partite, oggetti e regali. Le nostre tabelle non conservano e-mail, nome reale, telefono né dati del dispositivo.'],
     ['Perché', 'Per conservare monete e progressi, impedire i trucchi e bloccare chi viola le regole.'],
@@ -79,8 +79,8 @@ const TEXT = {
     ['Sul tuo dispositivo', 'La memoria del browser contiene la chiave di accesso, le impostazioni, i progressi e le partite non ancora inviate.'],
     ['L’account è legato al dispositivo', 'Dipende da una chiave nella memoria del browser. Se cancelli i dati del sito o cambi telefono, l’account non si può recuperare.'],
     ['Come eliminarlo', 'Nel gioco: pulsante profilo nella schermata principale, poi «Elimina account».'],
-    ['Contatti', 'Scrivi nella pagina qui sotto. È pubblica e leggibile da tutti: indica solo il tuo ID breve, nessun dato personale.']],
-    d: ['Eliminazione dell’account', 'Apri il gioco, tocca il pulsante profilo nella schermata principale, poi «Elimina account» e conferma. Serve internet. Nickname, monete e progressi vengono eliminati subito e per sempre.', 'Se non riesci ad aprire il gioco, scrivi nella pagina qui sotto l’ID breve del tuo profilo. La pagina è pubblica: non scrivere dati personali. Il proprietario eliminerà l’account a mano.'], link: 'Informativa sulla privacy', del: 'Eliminazione dell’account' },
+    ['Contatti', 'Scrivi a levelupperai@gmail.com indicando l’ID breve del tuo profilo. Il proprietario del gioco vede il messaggio e il tuo indirizzo e li usa solo per risponderti.']],
+    d: ['Eliminazione dell’account', 'Apri il gioco, tocca il pulsante profilo nella schermata principale, poi «Elimina account» e conferma. Serve internet. Nickname, monete e progressi vengono eliminati subito e per sempre.', 'Se non riesci ad aprire il gioco, scrivi a levelupperai@gmail.com indicando l’ID breve del tuo profilo. Il proprietario del gioco vede il messaggio e il tuo indirizzo e li usa solo per risponderti. Eliminerà l’account a mano.'], s: 'eliminazione dell’account', link: 'Informativa sulla privacy', del: 'Eliminazione dell’account' },
   pt: { name: 'Português', p: ['Política de privacidade',
     ['O que guardamos', 'ID e ID curto do jogador, apelido, idioma, data de cadastro, último acesso, versão do jogo, moedas, progresso e melhorias, número do gerador de fases, bloqueio, marca de resultados suspeitos, histórico de moedas e partidas, itens e presentes. Nossas tabelas não guardam e-mail, nome real, telefone nem dados do aparelho.'],
     ['Para quê', 'Para manter suas moedas e progresso, impedir trapaças e bloquear quem quebra as regras.'],
@@ -90,8 +90,8 @@ const TEXT = {
     ['No seu aparelho', 'O armazenamento do navegador guarda a chave de acesso, os ajustes, o progresso e as partidas ainda não enviadas.'],
     ['A conta é ligada ao aparelho', 'Ela depende de uma chave no armazenamento do navegador. Se você limpar os dados do site ou trocar de telefone, não dá para recuperar a conta.'],
     ['Como excluir', 'No jogo: botão de perfil na tela principal, depois “Excluir conta”.'],
-    ['Contato', 'Escreva na página abaixo. Ela é pública e qualquer um pode ler: informe só o ID curto, sem dados pessoais.']],
-    d: ['Exclusão da conta', 'Abra o jogo, toque no botão de perfil na tela principal, depois em “Excluir conta” e confirme. É preciso internet. Apelido, moedas e progresso são apagados na hora e para sempre.', 'Se não conseguir abrir o jogo, escreva na página abaixo o ID curto do seu perfil. A página é pública: não escreva dados pessoais. O dono excluirá a conta manualmente.'], link: 'Política de privacidade', del: 'Exclusão da conta' },
+    ['Contato', 'Escreva para levelupperai@gmail.com informando o ID curto do seu perfil. O dono do jogo vê sua mensagem e seu endereço e os usa apenas para responder.']],
+    d: ['Exclusão da conta', 'Abra o jogo, toque no botão de perfil na tela principal, depois em “Excluir conta” e confirme. É preciso internet. Apelido, moedas e progresso são apagados na hora e para sempre.', 'Se não conseguir abrir o jogo, escreva para levelupperai@gmail.com informando o ID curto do seu perfil. O dono do jogo vê sua mensagem e seu endereço e os usa apenas para responder. Ele excluirá a conta manualmente.'], s: 'excluir a conta', link: 'Política de privacidade', del: 'Exclusão da conta' },
   pl: { name: 'Polski', p: ['Polityka prywatności',
     ['Co przechowujemy', 'ID i krótkie ID gracza, nick, język, datę rejestracji, ostatnie logowanie, wersję gry, monety, postęp i ulepszenia, numer generatora poziomów, blokadę, oznaczenie podejrzanych wyników, historię monet i biegów, przedmioty i prezenty. Nasze tabele nie przechowują e-maila, imienia i nazwiska, telefonu ani danych o urządzeniu.'],
     ['Po co', 'Aby zachować monety i postęp, nie dopuszczać do oszustw i blokować łamiących zasady.'],
@@ -101,8 +101,8 @@ const TEXT = {
     ['Na twoim urządzeniu', 'W pamięci przeglądarki są klucz logowania, ustawienia, postęp i jeszcze niewysłane biegi.'],
     ['Konto jest związane z urządzeniem', 'Opiera się na kluczu w pamięci przeglądarki. Po wyczyszczeniu danych strony lub zmianie telefonu konta nie da się odzyskać.'],
     ['Jak usunąć', 'W grze: przycisk profilu na ekranie głównym, potem „Usuń konto”.'],
-    ['Kontakt', 'Napisz na stronie poniżej. Jest publiczna i każdy ją widzi: podaj tylko krótkie ID, bez danych osobowych.']],
-    d: ['Usuwanie konta', 'Otwórz grę, naciśnij przycisk profilu na ekranie głównym, potem „Usuń konto” i potwierdź. Potrzebny jest internet. Nick, monety i postęp są usuwane od razu i na zawsze.', 'Jeśli nie możesz otworzyć gry, napisz na stronie poniżej krótkie ID z profilu. Strona jest publiczna: nie pisz danych osobowych. Właściciel usunie konto ręcznie.'], link: 'Polityka prywatności', del: 'Usuwanie konta' },
+    ['Kontakt', 'Napisz na levelupperai@gmail.com i podaj krótkie ID z profilu. Właściciel gry widzi wiadomość i twój adres i używa ich tylko do odpowiedzi.']],
+    d: ['Usuwanie konta', 'Otwórz grę, naciśnij przycisk profilu na ekranie głównym, potem „Usuń konto” i potwierdź. Potrzebny jest internet. Nick, monety i postęp są usuwane od razu i na zawsze.', 'Jeśli nie możesz otworzyć gry, napisz na levelupperai@gmail.com i podaj krótkie ID z profilu. Właściciel gry widzi wiadomość i twój adres i używa ich tylko do odpowiedzi. Usunie konto ręcznie.'], s: 'usunięcie konta', link: 'Polityka prywatności', del: 'Usuwanie konta' },
   tr: { name: 'Türkçe', p: ['Gizlilik Politikası',
     ['Neleri saklıyoruz', 'Oyuncu ID’si ve kısa ID, takma ad, dil, kayıt tarihi, son giriş, oyun sürümü, altınlar, ilerleme ve geliştirmeler, bölüm üretici numarası, engel durumu, şüpheli sonuç işareti, altın ve koşu geçmişi, eşyalar ve hediyeler. Tablolarımız e-posta, gerçek ad, telefon veya cihaz bilgisi saklamaz.'],
     ['Neden', 'Altınlarını ve ilerlemeni korumak, hileyi önlemek ve kural çiğneyenleri engellemek için.'],
@@ -112,8 +112,8 @@ const TEXT = {
     ['Cihazında', 'Tarayıcı deposunda giriş anahtarı, ayarlar, ilerleme ve henüz gönderilmemiş koşular bulunur.'],
     ['Hesap cihaza bağlıdır', 'Tarayıcı deposundaki bir anahtara dayanır. Site verilerini silersen veya telefon değiştirirsen hesap geri getirilemez.'],
     ['Nasıl silinir', 'Oyunda: ana ekrandaki profil düğmesi, ardından “Hesabı sil”.'],
-    ['İletişim', 'Aşağıdaki sayfaya yaz. Sayfa herkese açıktır: yalnızca kısa ID’ni belirt, kişisel bilgi yazma.']],
-    d: ['Hesap silme', 'Oyunu aç, ana ekrandaki profil düğmesine, ardından “Hesabı sil”e dokun ve onayla. İnternet gerekir. Takma ad, altınlar ve ilerleme hemen ve kalıcı olarak silinir.', 'Oyunu açamıyorsan profilindeki kısa ID’yi aşağıdaki sayfaya yaz. Sayfa herkese açıktır: kişisel bilgi yazma. Sahibi hesabı elle siler.'], link: 'Gizlilik Politikası', del: 'Hesap silme' },
+    ['İletişim', 'levelupperai@gmail.com adresine yaz ve profilindeki kısa ID’ni belirt. Oyunun sahibi mesajını ve adresini görür ve yalnızca yanıt vermek için kullanır.']],
+    d: ['Hesap silme', 'Oyunu aç, ana ekrandaki profil düğmesine, ardından “Hesabı sil”e dokun ve onayla. İnternet gerekir. Takma ad, altınlar ve ilerleme hemen ve kalıcı olarak silinir.', 'Oyunu açamıyorsan levelupperai@gmail.com adresine yaz ve profilindeki kısa ID’ni belirt. Oyunun sahibi mesajını ve adresini görür ve yalnızca yanıt vermek için kullanır. Hesabı elle siler.'], s: 'hesap silme', link: 'Gizlilik Politikası', del: 'Hesap silme' },
 };
 
 const page = document.body.dataset.page;
@@ -144,13 +144,13 @@ function render(code) {
     const [title, ...sections] = x.p;
     add(root, 'h1', title);
     for (const [head, body] of sections) { add(root, 'h2', head); add(root, 'p', body); }
-    link(root, ISSUES);
+    link(root, `mailto:${MAIL}?subject=LEVEL%20UPPER`, MAIL);
     link(root, `./delete.html?lang=${code}`, x.del);
   } else {
     const [title, ...paragraphs] = x.d;
     add(root, 'h1', title);
     for (const p of paragraphs) add(root, 'p', p);
-    link(root, ISSUES);
+    link(root, `mailto:${MAIL}?subject=${encodeURIComponent(`LEVEL UPPER: ${x.s}, ID `)}`, MAIL);
     link(root, `./privacy.html?lang=${code}`, x.link);
   }
   document.title = 'LEVEL UPPER - ' + root.querySelector('h1').textContent;

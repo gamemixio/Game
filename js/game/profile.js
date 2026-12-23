@@ -29,6 +29,7 @@ export function paint() {
   $('profile-nick').textContent = p?.nick || '';
   $('profile-code').textContent = p?.code || '';
   $('banned-code').textContent = p?.code || '';
+  $('ban-mail').href = `mailto:levelupperai@gmail.com?subject=${encodeURIComponent(`LEVEL UPPER: ID ${p?.code || ''}`)}`;
   $('copy-label').textContent = t(copied ? 'set.copied' : 'set.copy');
   $('delete-error').textContent = deleteError ? t(deleteError) : '';
   $('btn-delete-yes').disabled = busy;

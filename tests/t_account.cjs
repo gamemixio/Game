@@ -324,16 +324,18 @@ module.exports = [
     await until(page, 'nick'); await until(other, 'nick');
   }],
 
-  ['страницы политики и удаления: 10 языков, без почты', async ({ open, server }) => {
+  ['страницы политики и удаления: 10 языков, только почта для игроков', async ({ open, server }) => {
     const { page } = await open();
     for (const file of ['privacy', 'delete']) {
       await page.goto(`${server.url}${file}.html?lang=ru`);
       const seen = new Set();
       for (const code of ['ru', 'uk', 'en', 'de', 'es', 'fr', 'it', 'pt', 'pl', 'tr']) {
         await page.selectOption('#page-lang', code);
-        const body = await text(page, '#page');
-        assert(!/@[\w-]+\.\w/.test(body), 'почта на странице');
-        assert(body.includes('https://github.com/gamemixio/Game/issues'), code);
+        const body = await page.innerText('#page');
+        // единственный адрес на странице - почта для игроков, ссылкой на письмо с темой
+        assert.deepStrictEqual([...new Set(body.match(/[\w.+-]+@[\w-]+\.\w+/g))], ['levelupperai@gmail.com'], code);
+        assert((await page.getAttribute('#page a[href^="mailto:"]', 'href')).startsWith('mailto:levelupperai@gmail.com?subject=LEVEL%20UPPER'), code);
+        assert(!body.includes('github.com/'), code);
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'вылезает по ширине ' + code);
         seen.add(await text(page, '#page h1'));
       }
