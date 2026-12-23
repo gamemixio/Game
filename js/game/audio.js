@@ -92,6 +92,7 @@ const SFX = {
   levelup: [0.3, (t) => arp(t, ['C5', 'D5', 'E5', 'G5', 'C6'], 0.05, 0.16, { vol: 0.09 })],
   era: [0.5, (t) => { noise(t, 0.8, { vol: 0.15, type: 'bandpass', freq: 300, to: 5000 }); arp(t + 0.1, ['C4', 'G4', 'C5', 'E5', 'G5', 'C6'], 0.08, 0.5, { type: 'triangle', vol: 0.22 }); }],
   hurt: [0.15, (t) => { tone(200, t, 0.2, { type: 'square', vol: 0.13, to: 70 }); noise(t, 0.1, { vol: 0.12, freq: 600 }); }],
+  crash: [0.15, (t) => { noise(t, 0.25, { vol: 0.26, freq: 900, to: 120 }); tone(150, t, 0.18, { type: 'square', vol: 0.16, to: 45 }); }],
   fork: [0.5, (t) => arp(t, ['A4', 'E5'], 0.14, 0.24, { type: 'triangle', vol: 0.2 })],
   boss_appear: [1, (t) => { arp(t, ['C3', 'C3', 'G#2'], 0.28, 0.4, { type: 'sawtooth', vol: 0.17 }); noise(t, 1.0, { vol: 0.12, freq: 200, to: 900 }); }],
   warn: [0.25, (t) => { tone(740, t, 0.1, { vol: 0.08 }); tone(740, t + 0.16, 0.1, { vol: 0.08 }); }],

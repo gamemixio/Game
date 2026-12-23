@@ -1,6 +1,8 @@
 // Плавность: интерполяция, независимость скорости от FPS, прогрев ресурсов, автокачество.
 const assert = require('assert');
-const { FAKE_RAF } = require('./helpers.cjs');
+const fs = require('fs');
+const path = require('path');
+const { FAKE_RAF, ROOT } = require('./helpers.cjs');
 
 const MAX = { coins: 0, unlocked: 6, stars: [0, 0, 0, 0, 0, 0], upgrades: { damage: 10, health: 10, rate: 8, magnet: 5 } };
 const small = { viewport: { width: 195, height: 422 } };
@@ -98,42 +100,41 @@ module.exports = [
     }
     return out.join('; ');
   }],
-  ['автокачество: снижение остаётся, только если кадров стало заметно больше', async ({ open }) => {
-    const { page } = await open();
-    const r = await page.evaluate(async () => {
-      const { createQuality } = await import('./js/game/quality.js');
-      // модель устройства: сколько кадров в секунду при таком разрешении в такой момент
-      const run = (fpsAt, seconds, q = createQuality(2)) => {
-        const seen = [];
-        for (let t = 0; t < seconds;) {
-          const dt = 1 / fpsAt(q.ratio, t);
-          t += dt;
-          if (q.frame(dt)) seen.push(q.ratio);
-        }
-        return { ratio: q.ratio, seen, q };
-      };
-      const gpu = (limit, slow) => (ratio) => (ratio <= limit ? 60 : slow);
-      const res = {
-        saver: run(() => 30, 300),
-        cpu: run((ratio, t) => (t % 8 < 4 ? 45 : 47), 300),
-        floating: run((ratio, t) => 40 + (t % 10), 300),
-        gpu30: run(gpu(1.6, 30), 300),
-        heavy30: run(gpu(1, 30), 300),
-        gpu40: run(gpu(1.6, 40), 300),
-        // 22 -> 27 к/с: далеко от 60, но прирост заметный
-        weak: run((ratio) => (ratio <= 1.5 ? 27 : 22), 60),
-        relieved: run((ratio, t) => (t < 9 ? (ratio <= 1.6 ? 60 : 40) : 60), 120),
-        // проба удалась, потом включили энергосбережение
-        saverLater: run((ratio, t) => (t < 100 ? (ratio <= 1.6 ? 60 : 30) : 30), 300),
-      };
-      // пауза посреди пробы: всё вернуть, пробу не засчитывать
-      const q = createQuality(2);
-      while (q.ratio === 2) q.frame(1 / 30);
-      const during = q.ratio, changed = q.reset(), after = q.ratio, again = q.reset();
-      res.paused = { during, changed, after, again, next: run(() => 30, 60, q).seen };
-      for (const k in res) delete res[k].q;
-      return res;
-    });
+  ['автокачество: снижение остаётся, только если кадров стало заметно больше', async () => {
+    // quality.js - чистая логика: считается прямо в node, без браузера
+    const src = fs.readFileSync(path.join(ROOT, 'js/game/quality.js'), 'utf8');
+    const { createQuality } = await import('data:text/javascript;base64,' + Buffer.from(src).toString('base64'));
+    // модель устройства: сколько кадров в секунду при таком разрешении в такой момент
+    const run = (fpsAt, seconds, q = createQuality(2)) => {
+      const seen = [];
+      for (let t = 0; t < seconds;) {
+        const dt = 1 / fpsAt(q.ratio, t);
+        t += dt;
+        if (q.frame(dt)) seen.push(q.ratio);
+      }
+      return { ratio: q.ratio, seen, q };
+    };
+    const gpu = (limit, slow) => (ratio) => (ratio <= limit ? 60 : slow);
+    const res = {
+      saver: run(() => 30, 300),
+      cpu: run((ratio, t) => (t % 8 < 4 ? 45 : 47), 300),
+      floating: run((ratio, t) => 40 + (t % 10), 300),
+      gpu30: run(gpu(1.6, 30), 300),
+      heavy30: run(gpu(1, 30), 300),
+      gpu40: run(gpu(1.6, 40), 300),
+      // 22 -> 27 к/с: далеко от 60, но прирост заметный
+      weak: run((ratio) => (ratio <= 1.5 ? 27 : 22), 60),
+      relieved: run((ratio, t) => (t < 9 ? (ratio <= 1.6 ? 60 : 40) : 60), 120),
+      // проба удалась, потом включили энергосбережение
+      saverLater: run((ratio, t) => (t < 100 ? (ratio <= 1.6 ? 60 : 30) : 30), 300),
+    };
+    // пауза посреди пробы: всё вернуть, пробу не засчитывать
+    const q = createQuality(2);
+    while (q.ratio === 2) q.frame(1 / 30);
+    const during = q.ratio, changed = q.reset(), after = q.ratio, again = q.reset();
+    res.paused = { during, changed, after, again, next: run(() => 30, 60, q).seen };
+    for (const k in res) delete res[k].q;
+    const r = res;
     const why = JSON.stringify(r);
     assert.deepStrictEqual(r.saver.seen, [0.8, 2], 'энергосбережение: ' + why);
     assert.deepStrictEqual(r.cpu.seen, [0.8, 2], 'узкое место не видеокарта: ' + why);

@@ -32,6 +32,45 @@ export const src = (id, v) => set(images, id, v, setImage);
 export function screen(name) {
   for (const s of SCREENS) show('screen-' + s, s === name);
   show('hud', name === 'game' || name === 'pause');
+  if (name !== 'game' && name !== 'pause') stopWarn();
+}
+
+// Предупреждение о препятствиях: своя короткая надпись между HUD и всплывающими
+// сообщениями - там на дороге только дальний план.
+let warnBox = null;
+function stopWarn() { warnBox?.getAnimations().forEach((a) => a.cancel()); }
+export function warnSign(msg) {
+  if (!warnBox) {
+    warnBox = document.createElement('div');
+    warnBox.id = 'obstacle-warn';
+    warnBox.style.cssText = 'position:absolute;left:8%;right:8%;top:23.5%;text-align:center;white-space:nowrap;'
+      + 'font-weight:900;line-height:1.1;color:#ffe14a;paint-order:stroke fill;opacity:0;pointer-events:none;z-index:2';
+    $('hud').appendChild(warnBox);
+  }
+  const e = warnBox;
+  e.textContent = msg;
+  e.dataset.count = Number(e.dataset.count || 0) + 1;
+  let size = Math.min(44, innerWidth * 0.105);
+  const notch = document.querySelector('.hud-top').offsetTop - 10; // --sat
+  const hudBottom = Math.max(...[...document.querySelectorAll('.hud-top, #hud-xp, #hud-hp, .badge, .stat-icon')]
+    .map((h) => h.getBoundingClientRect().bottom));
+  const fitSize = () => {
+    e.style.fontSize = size + 'px';
+    e.style.webkitTextStroke = `${size * 0.22}px var(--ink)`;
+    e.style.marginTop = `${-size * 0.55}px`; // top - это середина строки
+    // с вырезом HUD опускается: надпись не выше его низа (с обводкой и точками над буквами)
+    e.style.top = notch > 0 ? `max(23.5%, ${hudBottom + 8 + size * 0.75}px)` : '23.5%';
+  };
+  for (fitSize(); e.scrollWidth > e.clientWidth + 1 && size > 16; fitSize()) size *= 0.92;
+  stopWarn();
+  // видна полностью около 0,9 с
+  e.animate([
+    { opacity: 0, transform: 'scale(.7)' },
+    { opacity: 1, transform: 'scale(1.08)', offset: 0.08 },
+    { opacity: 1, transform: 'scale(1)', offset: 0.16 },
+    { opacity: 1, transform: 'scale(1)', offset: 0.86 },
+    { opacity: 0, transform: 'scale(1)' },
+  ], { duration: 1200 });
 }
 
 function restart(e, classes, cls) {
@@ -39,10 +78,15 @@ function restart(e, classes, cls) {
   void e.offsetWidth;
   e.classList.add(...cls);
 }
+// сколько раз показаны всплывающие сообщения и как долго висит последнее
+export const toasts = { count: 0, seconds: 0 };
+const TOAST_SECONDS = 1.4; // как animation у #toast.show в css
 export function toast(msg, kind = 'good', { seconds = 0, top = '' } = {}) {
   const e = $('toast');
   if (!e) return;
   e.textContent = msg;
+  toasts.count++; toasts.seconds = seconds || TOAST_SECONDS;
+  stopWarn(); // сообщение важнее: препятствие и так видно
   e.style.animationDuration = seconds ? seconds + 's' : '';
   e.style.top = top;
   e.classList.remove('hidden');

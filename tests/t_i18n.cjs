@@ -53,7 +53,7 @@ async function layout({ name, code }) {
     ui.hideToast();
     if (name === 'win') ui.text('win-title', i18n.t('ui.champion'));
     if (name === 'lose') {
-      const tips = ['zombie1', 'zombie2', 'boss1', 'boss2', 'fury', 'gate', 'skull', 'shop'].map((k) => i18n.t('tip.' + k));
+      const tips = ['zombie1', 'zombie2', 'boss1', 'boss2', 'fury', 'gate', 'skull', 'shop', 'obstacle'].map((k) => i18n.t('tip.' + k));
       ui.text('lose-tip', tips.sort((a, b) => b.length - a.length)[0]);
     }
     if (name === 'game') {
@@ -107,7 +107,7 @@ async function toasts() {
   const { t, upper } = await import('./js/i18n/index.js');
   __game.start(1);
   const list = [];
-  for (const k of ['choose', 'bossDown', 'miniWin', 'bossAngry', 'bossFleeing', 'bossGone']) list.push(t('toast.' + k));
+  for (const k of ['obstacle', 'choose', 'bossDown', 'miniWin', 'bossAngry', 'bossFleeing', 'bossGone']) list.push(t('toast.' + k));
   for (const th of ['meadow', 'desert', 'snow', 'city', 'lava', 'space']) list.push(t('toast.level', { n: 6, name: upper(t('theme.' + th)) }));
   for (let i = 0; i < 4; i++) list.push(t('era.' + i));
   for (const w of ['stone', 'spear', 'bow', 'crossbow', 'blunderbuss', 'minigun', 'rocket', 'laser', 'plasma']) list.push(upper(t('weapon.' + w)) + '!');
@@ -186,8 +186,9 @@ module.exports = [
   ['язык по умолчанию — язык телефона, незнакомый — английский', async ({ open }) => {
     const out = {};
     for (const [locale, want] of [['ru-RU', 'ru'], ['uk-UA', 'uk'], ['pt-PT', 'pt'], ['de-AT', 'de'], ['tr-TR', 'tr'], ['ja-JP', 'en']]) {
-      const { page } = await open({ ctx: { locale } });
+      const { page, close } = await open({ ctx: { locale } });
       out[locale] = await page.evaluate(() => document.documentElement.lang);
+      await close(); // открытые страницы продолжают рисовать и тормозят следующие
       assert.strictEqual(out[locale], want, locale);
     }
     const { page } = await open();

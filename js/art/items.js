@@ -191,6 +191,115 @@ export function createBarrier(length = 20) {
   return g;
 }
 
+// ---------- препятствия ----------
+// Красно-белые полосы = опасно. Не больше 3 draw call на штуку, геометрии общие.
+const RED = '#ff3347', WHITE = '#ffffff', DARK = '#3b3560';
+const OB = { // оттенки по теме: шипы, корпус бочки, «шапка» стенки
+  meadow: { spike: '#eef3ff', plate: '#6d6788', body: '#d8913f', seam: '#8a5424', top: '#5fd13b' },
+  desert: { spike: '#fff1d0', plate: '#7a5a4a', body: '#c9752c', seam: '#7c431c', top: '#ffb52e' },
+  snow:   { spike: '#bfeaff', plate: '#56688f', body: '#8fd8ff', seam: '#3f86c4', top: '#ffffff' },
+  city:   { spike: '#eef3ff', plate: '#565d78', body: '#8d99b8', seam: '#4d566f', top: '#8e7bff' },
+  lava:   { spike: '#ffd23f', plate: '#3a2a35', body: '#6b4552', seam: '#ff7a1f', top: '#ff6a2b' },
+  space:  { spike: '#f0d8ff', plate: '#46337a', body: '#9b6bff', seam: '#43e8ff', top: '#c25bff' },
+};
+
+// Диагональная полоса: параллелограмм, обрезанный прямоугольником w×h
+function stripeShape(x0, step, w, h) {
+  let pts = [[x0, -h / 2], [x0 + step, -h / 2], [x0 + step + h, h / 2], [x0 + h, h / 2]];
+  for (const side of [-1, 1]) {
+    const inside = q => q[0] * side <= w / 2, out = [];
+    pts.forEach((a, i) => {
+      const b = pts[(i + 1) % pts.length];
+      if (inside(a)) out.push(a);
+      if (inside(a) !== inside(b)) { const k = (side * w / 2 - a[0]) / (b[0] - a[0]); out.push([side * w / 2, a[1] + (b[1] - a[1]) * k]); }
+    });
+    pts = out;
+  }
+  return pts.length > 2 ? new THREE.Shape(pts.map(q => new THREE.Vector2(q[0], q[1]))) : null;
+}
+
+function spikePlate(c) {
+  const p = [rbox(2.2, 0.1, 1.6, 0.04, c.plate, [0, 0.03, 0])];
+  // полосатый бортик: его видно издалека, даже когда шипы спрятаны
+  for (let i = 0; i < 8; i++) for (const z of [-0.72, 0.72]) p.push(box(0.275, 0.17, 0.17, i % 2 ? WHITE : RED, [-0.9625 + i * 0.275, 0.085, z]));
+  for (let i = 0; i < 4; i++) for (const x of [-1.02, 1.02]) p.push(box(0.17, 0.17, 0.3175, i % 2 ? RED : WHITE, [x, 0.085, -0.476 + i * 0.3175]));
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) p.push(cyl(0.17, 0.17, 0.02, '#1d1833', [-0.66 + i * 0.44, 0.085, -0.4 + j * 0.4], [0, 0, 0], 8));
+  return merge(p);
+}
+function spikeTips(c) {
+  const p = [];
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) {
+    const x = -0.66 + i * 0.44, z = -0.4 + j * 0.4;
+    p.push(cone(0.16, 0.48, c.spike, [x, 0.3, z], [0, 0, 0], 6), cone(0.072, 0.22, RED, [x, 0.55, z], [0, 0, 0], 6));
+  }
+  return merge(p, true);
+}
+function barrel(c) {
+  const R = 0.55, turn = [0, 0, HP];
+  const band = (w, x, color, r = R) => cyl(r, r, w, color, [x, 0, 0], turn, 14);
+  const p = [band(1.5, 0, c.body, R - 0.03)];
+  for (const x of [-0.56, 0, 0.56]) p.push(band(0.13, x - 0.065, RED, R), band(0.13, x + 0.065, WHITE, R));
+  for (const x of [-0.77, 0.77]) p.push(band(0.1, x, DARK, R + 0.01), cyl(0.3, 0.3, 0.04, c.seam, [x * 1.07, 0, 0], turn, 10), box(0.04, 0.82, 0.12, DARK, [x * 1.08, 0, 0]));
+  // рейки вдоль корпуса — по ним видно, что бочка катится
+  for (let i = 0; i < 4; i++) { const a = i * HP + 0.5; p.push(box(1.5, 0.07, 0.11, c.seam, [0, Math.cos(a) * (R - 0.01), Math.sin(a) * (R - 0.01)], [a, 0, 0])); }
+  return merge(p, true);
+}
+function wallBlock(c) {
+  const w = 2.16, h = 1.2, y = 0.82, p = [rbox(w, h, 0.34, 0.04, WHITE, [0, y, 0])];
+  for (let i = 0, x = -w / 2 - h; x < w / 2; i++, x += 0.42) {
+    const s = i % 2 === 0 && stripeShape(x, 0.42, w - 0.04, h - 0.04);
+    if (s) p.push(part(new THREE.ExtrudeGeometry(s, { depth: 0.42, bevelEnabled: false }).translate(0, 0, -0.21), RED, [0, y, 0]));
+  }
+  p.push(rbox(2.4, 0.16, 0.5, 0.06, c.top, [0, 1.5, 0]));
+  for (const x of [-1.11, 1.11]) p.push(rbox(0.18, 1.5, 0.48, 0.05, DARK, [x, 0.75, 0]), rbox(0.3, 0.16, 0.7, 0.05, DARK, [x, 0.08, 0]));
+  return merge(p, true);
+}
+
+const STILL = {};
+export function createObstacle({ type = 'spikes', theme = 'meadow' } = {}) {
+  const c = OB[theme] || OB.meadow, id = theme in OB ? theme : 'meadow';
+  const group = new THREE.Group(), inner = new THREE.Group(); group.add(inner);
+  const solid = geo => { const m = freeze(addMesh(inner, geo)); freeze(addMesh(m, geo.userData.out || geo, outlineMat(0.045))); return m; };
+  let tips = null, drum = null;
+  if (type === 'barrel') {
+    const sh = shadow(0.9, 0.34); sh.scale.set(1.1, 1, 0.7); group.add(freeze(sh));
+    drum = solid(cached('obBarrel' + id, () => barrel(c)));
+    drum.matrixAutoUpdate = true; drum.position.y = 0.56;
+  } else if (type === 'wall') {
+    const sh = shadow(1.45, 0.34); sh.scale.z = 0.4; group.add(freeze(sh));
+    solid(cached('obWall' + id, () => wallBlock(c)));
+  } else {
+    type = 'spikes';
+    freeze(addMesh(inner, cached('obPlate' + id, () => spikePlate(c))));
+    tips = solid(cached('obTips' + id, () => spikeTips(c)));
+    tips.matrixAutoUpdate = true;
+  }
+  const HIDDEN = -0.53; // спрятанные шипы: из решётки торчат только красные кончики
+  let popping = -1;
+  function reset() {
+    popping = -1; group.visible = true; inner.scale.set(1, 1, 1); inner.position.y = 0;
+    if (tips) tips.position.y = HIDDEN;
+    if (drum) drum.rotation.x = 0;
+  }
+  reset();
+  return {
+    group,
+    update(dt, st = STILL) {
+      if (tips) tips.position.y = HIDDEN * (1 - Math.max(0, Math.min(1, st.up || 0)));
+      if (drum && st.roll !== undefined) drum.rotation.x = st.roll;
+      if (popping >= 0) { // подпрыгнуть, сплющиться и пропасть
+        popping += dt;
+        const k = Math.min(1, popping / 0.3), s = 1 - k * k;
+        inner.scale.set((1 + k * 0.6) * s, s * s, (1 + k * 0.6) * s);
+        inner.position.y = Math.sin(k * Math.PI) * 0.5;
+        if (k >= 1) group.visible = false;
+      }
+    },
+    pop() { if (popping < 0) popping = 0; },
+    reset,
+  };
+}
+
 // ---------- красная зона атаки ----------
 const zoneTex = () => cached('zoneTex', () => canvasTex(256, 256, g => {
   const r = g.createRadialGradient(128, 128, 20, 128, 128, 128);

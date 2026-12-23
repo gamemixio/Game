@@ -4,7 +4,7 @@ export { createHero } from './hero.js';
 export { createZombie } from './zombie.js';
 export { createBoss } from './boss.js';
 export { createWeapon, createWeaponPickup, createProjectile } from './weapons.js';
-export { createOrb, createGate, createForkSign, createBarrier, createDangerZone, dropTexts } from './items.js';
+export { createOrb, createGate, createForkSign, createBarrier, createDangerZone, createObstacle, dropTexts } from './items.js';
 export { buildEnvironment } from './env.js';
 export { createParticles } from './particles.js';
 export { drawIcon, iconSVG } from './icondata.js';
@@ -15,7 +15,7 @@ import { createHero } from './hero.js';
 import { createZombie, zombieGeometries } from './zombie.js';
 import { createBoss } from './boss.js';
 import { createWeaponPickup, createProjectile } from './weapons.js';
-import { createOrb, createGate, createForkSign, createBarrier, createDangerZone } from './items.js';
+import { createOrb, createGate, createForkSign, createBarrier, createDangerZone, createObstacle } from './items.js';
 import { buildEnvironment } from './env.js';
 import { createParticles } from './particles.js';
 import { flash, addMesh } from './util.js';
@@ -41,6 +41,7 @@ export function warmup(renderer) {
   add(createForkSign({ weaponId: 'stone', zombies: 0, width: 4.2 })).group.traverse(o => { if (o.material?.map) o.material.fog = false; });
   add(createForkSign({ weaponId: 'stone', zombies: 1, width: 4.2 }));
   add(createBarrier(9)); add(createDangerZone(2));
+  for (const theme in THEMES) for (const type of ['spikes', 'barrel', 'wall']) add(createObstacle({ type, theme }));
   for (const t in THEMES) { add(createBoss(t)); add(createBoss(t, true)); }
   addMesh(scene, new THREE.PlaneGeometry(), flash()); // белая вспышка босса
   for (const t of ['snow', 'lava', 'space']) add(buildEnvironment(t, 40));

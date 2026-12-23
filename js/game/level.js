@@ -1,5 +1,6 @@
 // Строит список объектов уровня из сегментов config. d - дистанция от старта (z = -d).
-import { LEVELS, RULES, WEAPON_ORDER } from './config.js';
+import { LEVELS, RULES, WEAPON_ORDER, ZOMBIE, HERO } from './config.js';
+import { obstacleRows } from './obstacles.js';
 import { sizeCrowd } from './risk.js';
 import { t } from '../i18n/index.js';
 import { rand, range } from './rng.js';
@@ -38,6 +39,49 @@ function crowd(items, n, fast, tank, cx, halfW, d0, depth, lane) {
   });
 }
 
+// ---------- паузы без событий ----------
+// самая длинная допустимая пауза, м (≈3 с бега)
+export const GAP_MAX = 24;
+// по зомби стреляют издалека, сильное оружие убивает их задолго до встречи:
+// для пауз считается, что толпа «происходит» на этих расстояниях до места появления
+const ZOMBIE_MARKS = [24, 14];
+const OBSTACLE_SEGMENTS = { spikes: 'spikes', barrels: 'barrel', walls: 'wall' };
+
+// Где герой встречает объект: зомби идут навстречу, поэтому раньше места появления.
+export function eventD(it) {
+  if (it.kind === 'fork') return null;
+  if (it.kind !== 'zombie') return it.d;
+  const v = ZOMBIE[it.type].speed;
+  return it.d - RULES.activate * v / (HERO.speed + v);
+}
+
+// Чистая функция: что добавить между from и to, чтобы пауз длиннее max не было.
+// x - полоса для добавки (null - змейкой по всей дороге).
+export function fillGaps(items, from, to, { max = GAP_MAX, x = null, random = rand } = {}) {
+  const marks = [from, to];
+  for (const it of items) {
+    const at = it.kind === 'zombie' ? ZOMBIE_MARKS.map((m) => it.d - m) : [eventD(it)];
+    for (const d of at) if (d !== null && d > from && d < to) marks.push(d);
+  }
+  marks.sort((p, q) => p - q);
+  const out = [];
+  let coins = 0;
+  for (let i = 1; i < marks.length; i++) {
+    const a = marks[i - 1], gap = marks[i] - a;
+    const n = Math.ceil(gap / max) - 1;
+    for (let k = 1; k <= n; k++) {
+      const c = a + gap * k / (n + 1);
+      const side = random() < 0.5 ? -1 : 1, base = x ?? side * (0.8 + random() * 1.6);
+      // монета только в каждой третьей добавке, чтобы доход почти не рос
+      const coin = coins++ % 3 === 1;
+      for (let j = -1; j <= 1; j++) {
+        out.push({ kind: 'orb', type: j || !coin ? 'xp' : 'coin', x: x === null ? base + j * 0.6 : base, d: c + j * 2.4 });
+      }
+    }
+  }
+  return out;
+}
+
 export function buildLevel(n) {
   const def = LEVELS[n - 1];
   const items = [], forks = [], minis = [];
@@ -72,6 +116,8 @@ export function buildLevel(n) {
       crowd(items, a, b || 0, c || 0, 0, 3.4, d, 7, 0);
       d += 18;
       if (rand() < 0.4) items.push({ kind: 'orb', type: 'heart', x: range(-3, 3), d: d - 5 });
+    } else if (OBSTACLE_SEGMENTS[type]) {
+      d = obstacleRows(items, OBSTACLE_SEGMENTS[type], a, d);
     } else if (type === 'fork') {
       d += 30; // чтобы щиты было видно заранее
       // оружие и число зомби станут известны позже (resolveFork), когда ясно, что в руках у героя
@@ -87,8 +133,11 @@ export function buildLevel(n) {
       d += 22;
     }
   }
-  items.sort((p, q) => p.d - q.d);
   const length = Math.ceil(d + 8);
+  // содержимое развилок появится позже (resolveFork) - здесь только отметки, где оно будет
+  const later = forks.flatMap((f) => [8, 22, 36].map((k) => ({ kind: 'later', d: f.d + k })));
+  items.push(...fillGaps(items.concat(later), 0, length + RULES.arenaStop));
+  items.sort((p, q) => p.d - q.d);
   return { def, n, items, forks, minis, length, stopD: length + RULES.arenaStop, bossD: length + RULES.arenaBoss };
 }
 
@@ -99,10 +148,14 @@ export function resolveFork(fork, run) {
   const cur = WEAPON_ORDER.indexOf(run.weapon), top = WEAPON_ORDER.length - 1;
   const [cost, step] = fork.big;
   if (cur >= top - 1) {
-    // лучше оружия почти нет: вместо развилки пара честных бонусов
+    // лучше оружия почти нет: вместо развилки полноценный участок той же длины
     fork.len = 0;
+    const d = fork.d;
+    obstacleRows(items, ['spikes', 'barrel', 'wall'][Math.floor(rand() * 3)], 2, d - 3);
+    crowd(items, fork.small + 2, 0, 0, 0, 3.4, d + 31, 6, 0);
     ['hp:30', 'dmg:20'].forEach((spec, i) => items.push(
-      { kind: 'gate', x: i ? LANE : -LANE, d: fork.d + 4, width: 4.2, pair: true, ...parseGate(spec) }));
+      { kind: 'gate', x: i ? LANE : -LANE, d: d + 41, width: 4.2, pair: true, ...parseGate(spec) }));
+    items.push(...fillGaps(items, d, d + FORK_LEN + 6));
     return items;
   }
   const d = fork.d;
@@ -119,5 +172,9 @@ export function resolveFork(fork, run) {
     if (big) items.push({ kind: 'orb', type: 'coin', x: side * LANE, d: d + 42 });
   }
   fork.sides.sort((p, q) => p.side - q.side);
+  // на каждой стороне свои паузы
+  for (const side of [-1, 1]) {
+    items.push(...fillGaps(items.filter((it) => it.x * side > 0), d, d + FORK_LEN + 6, { x: side * LANE }));
+  }
   return items;
 }

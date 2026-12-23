@@ -80,4 +80,6 @@ export default {
   'era.1': 'KNIGHT!',
   'era.2': 'SUPERHERO!',
   'era.3': 'CYBER HERO!',
+  'toast.obstacle': 'WATCH OUT!',
+  'tip.obstacle': 'Dodge spikes, barrels and walls. Follow the coins!',
 };

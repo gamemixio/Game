@@ -221,6 +221,7 @@ export function project(x, y, d, out) {
 
 const heroAnim = { run: 0, shoot: false, lean: 0, dance: false, dead: false };
 const walkAnim = { walk: 0 };
+const obstacleAnim = { up: 0, roll: 0 };
 const bossAnim = { state: 'idle' };
 let time = 0;
 const shown = { x: 0, z: 0 };
@@ -254,6 +255,11 @@ export function render(run, dt, preview, k = 1) {
       z.h.update(adt, walkAnim);
     }
     for (const o of run.orbs) { o.h.group.position.set(mix(o.px, o.x, k), 0, -mix(o.pd, o.d, k)); o.h.update(adt); }
+    for (const o of run.obstacles) {
+      o.h.group.position.set(mix(o.px, o.x, k), 0, -mix(o.pd, o.cur, k));
+      obstacleAnim.up = o.up; obstacleAnim.roll = o.roll;
+      o.h.update(adt, obstacleAnim);
+    }
     for (const g of run.gates) g.h.update?.(adt);
     for (const w of run.pickups) w.h.update?.(adt);
     for (const p of run.shots) {

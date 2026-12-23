@@ -1,12 +1,13 @@
 // Забег по уровню: состояние и шаг логики (одинаковый для игры и тестов).
-import { HERO, RULES, ZOMBIE, WEAPON_ORDER } from './config.js';
+import { HERO, RULES, ZOMBIE, WEAPON_ORDER, OBSTACLE } from './config.js';
 import { buildLevel, resolveFork, gateLabel } from './level.js';
+import { obstacleD, obstacleX, spikesUp, collides, sweep, halfWidth } from './obstacles.js';
 import { rand } from './rng.js';
 import * as world from './world.js';
 import * as audio from './audio.js';
 import * as ui from './ui.js';
 import { keys } from './input.js';
-import { maxHpFor, magnetRadius, collectOrb, collectWeapon, applyGate } from './player.js';
+import { maxHpFor, magnetRadius, collectOrb, collectWeapon, applyGate, hurtHero } from './player.js';
 import { shoot, updateShots, addZombie, updateZombies } from './combat.js';
 import { spawnBoss, engageBoss, updateBoss } from './boss.js';
 import { isDanger } from './risk.js';
@@ -27,7 +28,8 @@ export function createRun(level) {
     cooldown: 0.4, dmgMult: 1, rateMult: 1, x2: 0, coins: 0, kills: 0, t: 0,
     slow: 0, hitstop: 0, shake: 0, warnT: 0, cause: '', miniIdx: 0,
     idx: 0, forkIdx: 0, side: 0, forkHint: -1,
-    zombies: [], orbs: [], gates: [], pickups: [], shots: [], zones: [], scenery: [], boss: null,
+    zombies: [], orbs: [], gates: [], pickups: [], shots: [], zones: [], scenery: [], obstacles: [], boss: null,
+    safeT: 0, warnedTo: -100, toastSeen: ui.toasts.count, toastT: 0,
   };
   prepare(run);
   materialize(run);
@@ -37,6 +39,8 @@ export function createRun(level) {
 
 const gateKey = (it) => `gate:${it.good}|${it.label}|${it.icon}|${it.width}`;
 const gateMaker = (it) => () => Art.createGate({ good: it.good, label: it.label, icon: it.icon, width: it.width });
+const obstacleKey = (type, theme) => `obstacle:${theme}:${type}`;
+const obstacleMaker = (type, theme) => () => Art.createObstacle({ type, theme });
 const bossKey = (theme, mini) => `boss:${theme}:${mini ? 1 : 0}`;
 const ZONE_RADII = [1.1, 1.2, 1.3, 1.4, 1.45, 1.5, 1.6, 2.4];
 
@@ -56,6 +60,11 @@ function prepare(run) {
     world.reserve('shot:' + id, () => Art.createProjectile(id), id === def.start ? 24 : 6);
   }
   reserveGates(items);
+  for (const type of Object.keys(OBSTACLE.types)) {
+    const n = items.filter((i) => i.kind === 'obstacle' && i.type === type).length;
+    // участок вместо развилки заранее неизвестен: при развилках готовим все виды
+    if (n || big) world.reserve(obstacleKey(type, def.theme), obstacleMaker(type, def.theme), Math.max(Math.min(n, 14), big ? 4 : 0));
+  }
   if (big) {
     const len = forks[0].len;
     world.reserve('barrier:' + len, () => Art.createBarrier(len), 2);
@@ -145,6 +154,14 @@ function materialize(run) {
       const h = world.acquire(gateKey(it), gateMaker(it));
       h.group.position.set(it.x, 0, -it.d);
       run.gates.push({ ...it, done: false, h });
+    } else if (it.kind === 'obstacle') {
+      const { theme } = run.L.def;
+      const h = world.acquire(obstacleKey(it.type, theme), obstacleMaker(it.type, theme));
+      const o = { type: it.type, cx: it.cx, d: it.d, amp: it.amp, phase: it.phase, hit: false, h };
+      placeObstacle(o, run);
+      o.px = o.x; o.pd = o.cur;
+      h.group.position.set(o.x, 0, -o.cur);
+      run.obstacles.push(o);
     } else if (it.kind === 'weapon') {
       const h = world.acquire('pickup:' + it.id, () => Art.createWeaponPickup(it.id));
       h.group.position.set(it.x, 0, -it.d);
@@ -156,6 +173,57 @@ function materialize(run) {
     if (mini && mini.d < near) spawnBoss(run, true, mini.d + RULES.miniGap);
     else if (!mini && run.L.bossD < near + 30) spawnBoss(run, false, run.L.bossD);
   }
+}
+
+const SECTION_GAP = 14; // ряды ближе этого - один участок
+const WARN_NEAR = 24, WARN_FAR = 48, WARN_CLEAR = 11; // м
+
+// Положение и вид препятствия на этом шаге.
+function placeObstacle(o, run) {
+  o.cur = obstacleD(o, run.d);
+  o.x = obstacleX(o, run.d);
+  o.up = o.type === 'spikes' ? spikesUp(o, run.t) : 1;
+  o.roll = o.type === 'barrel' ? (o.d - o.cur) / 0.55 : 0; // радиус бочки 0.55
+}
+
+// Первый ряд участка: пора ли предупредить. false - ещё ждём подходящего момента.
+function warnSection(run, o) {
+  const ahead = o.cur - run.d;
+  // ближе WARN_NEAR уже поздно: надпись висела бы над самим препятствием, а его и так видно
+  if (ahead >= WARN_NEAR) {
+    // ждём, пока пройдут сообщения - и те, что вот-вот появятся у ворот и оружия
+    const soon = (d) => d - run.d < WARN_CLEAR && d >= run.d;
+    if (ahead > WARN_FAR || run.toastT > 0
+      || run.gates.some((g) => !g.done && soon(g.d)) || run.pickups.some((w) => !w.done && soon(w.d))) return false;
+    audio.play('warn');
+    if (!run.silent) ui.warnSign(t('toast.obstacle'));
+  }
+  run.warnedTo = o.d;
+  return true;
+}
+
+function updateObstacles(run, dt) {
+  if (run.safeT > 0) run.safeT -= dt;
+  // сколько ещё секунд игры висит всплывающее сообщение
+  if (run.toastSeen !== ui.toasts.count) { run.toastSeen = ui.toasts.count; run.toastT = ui.toasts.seconds; }
+  else if (run.toastT > 0) run.toastT -= dt;
+  let n = 0, pending = false;
+  for (const o of run.obstacles) {
+    placeObstacle(o, run);
+    // предупреждение один раз на участок: соседние ряды - тот же участок
+    if (!pending && o.d - run.warnedTo > SECTION_GAP) pending = !warnSection(run, o);
+    else if (!pending) run.warnedTo = Math.max(run.warnedTo, o.d);
+    if (!o.hit && !run.over && run.safeT <= 0 && collides(o, run.d, run.x, run.t)) {
+      o.hit = true;
+      run.safeT = OBSTACLE.safe;
+      o.h.pop?.();
+      audio.play('crash');
+      hurtHero(run, run.maxHp * OBSTACLE.damage, 'obstacle');
+    }
+    if (o.cur < run.d - 6) world.release(o.h);
+    else run.obstacles[n++] = o;
+  }
+  run.obstacles.length = n;
 }
 
 function moveHero(run, dt) {
@@ -248,6 +316,7 @@ function remember(run) {
   for (const z of run.zombies) { z.px = z.x; z.pd = z.d; }
   for (const o of run.orbs) { o.px = o.x; o.pd = o.d; }
   for (const p of run.shots) { p.px = p.x; p.pd = p.d; }
+  for (const o of run.obstacles) { o.px = o.x; o.pd = o.cur; }
   for (const z of run.zones) { z.px = z.x; z.pt = z.t; }
   if (run.boss) run.boss.px = run.boss.x;
 }
@@ -294,6 +363,7 @@ export function stepRun(run, dt, onResult, onEnd) {
   updateShots(run, dt);
   updateZombies(run, dt);
   collide(run, dt);
+  updateObstacles(run, dt);
   updateBoss(run, dt);
   // итог сохраняется в тот же шаг, а не после финальной анимации
   if (run.over && !run.recorded) { run.recorded = true; onResult(run.over); }
@@ -309,6 +379,12 @@ export function upcoming(run) {
   for (const g of run.gates) if (!g.done) add('gate', g.x, g.d, { good: g.good, gate: g.stat, value: g.value });
   for (const o of run.orbs) add('orb', o.x, o.d, { good: o.type !== 'bad', orb: o.type });
   for (const w of run.pickups) add('weapon', w.x, w.d, { weaponId: w.id });
+  // препятствие опасно и чуть позади героя - из списка оно уходит позже остального
+  const addObstacle = (o, x, d) => {
+    const [from, to] = sweep(o);
+    if (d >= run.d - 1.3 && d < max) out.push({ type: 'obstacle', x, z: -d, good: false, weaponId: null, zombies: null, kind: o.type, radius: halfWidth(o.type), from, to });
+  };
+  for (const o of run.obstacles) addObstacle(o, o.x, o.cur);
   for (const z of run.zombies) add('zombie', z.x, z.d, { radius: ZOMBIE[z.type].r, kind: z.type });
   for (let i = run.idx; i < run.L.items.length; i++) {
     const it = run.L.items[i];
@@ -316,6 +392,7 @@ export function upcoming(run) {
     if (it.kind === 'gate') add('gate', it.x, it.d, { good: it.good, gate: it.stat, value: it.value });
     else if (it.kind === 'orb') add('orb', it.x, it.d, { good: it.type !== 'bad', orb: it.type });
     else if (it.kind === 'weapon') add('weapon', it.x, it.d, { weaponId: it.id });
+    else if (it.kind === 'obstacle') addObstacle(it, obstacleX(it, run.d), obstacleD(it, run.d));
     else if (it.kind === 'zombie') add('zombie', it.x, it.d, { radius: ZOMBIE[it.type].r, kind: it.type });
   }
   for (const f of run.L.forks) {

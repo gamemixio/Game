@@ -80,4 +80,6 @@ export default {
   'era.1': 'RITTER!',
   'era.2': 'SUPERHELD!',
   'era.3': 'CYBERHELD!',
+  'toast.obstacle': 'PASS AUF!',
+  'tip.obstacle': 'Weich Stacheln, Fässern und Wänden aus. Folge den Münzen!',
 };

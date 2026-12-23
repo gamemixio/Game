@@ -101,6 +101,7 @@ const TIPS = {
   fury: ['tip.fury'],
   gate: ['tip.gate'],
   skull: ['tip.skull'],
+  obstacle: ['tip.obstacle'],
 };
 
 // Награды и прогресс - в момент гибели босса или героя.

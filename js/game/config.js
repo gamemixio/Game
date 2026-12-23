@@ -39,6 +39,21 @@ export const SHOP = {
   magnet: { step: 0.55, max: 5,  prices: [40, 80, 130, 190, 260] },
 };
 
+// Препятствия. Урон - доля макс. здоровья, один раз на препятствие.
+export const OBSTACLE = {
+  types: { spikes: { w: 2.2, depth: 1.6, edge: 3.4 }, barrel: { w: 1.6, depth: 1.1, edge: 3.65 }, wall: { w: 2.4, depth: 0.5 } },
+  damage: 0.10,
+  safe: 0.8,          // неуязвимость после удара, с
+  slack: 0.1,         // хитбокс чуть уже вида, м
+  heroHalf: 0.3,
+  row: 9,             // между рядами, м
+  lane: 2.6,          // центры боковых коридоров
+  roll: 0.3,          // скорость бочки в долях скорости героя
+  rollFrom: 20,       // бочка трогается за столько метров
+  sway: 0.22,         // качание стенки, рад на метр пути героя
+  spikePace: 2.4,
+};
+
 export const ZOMBIE = {
   normal: { hp: 1,    speed: 2.0, dmg: 1,   xp: 1, r: 0.55 },
   fast:   { hp: 0.65, speed: 3.8, dmg: 0.8, xp: 1, r: 0.5 },
@@ -83,14 +98,15 @@ export const RULES = {
 //                              cost здоровья, оружие на step ступеней лучше. Малая: n зомби, +1 ступень.
 //  tanks: доля здоровяков в большой толпе; fast: добавлять ли бегунов.
 //  ['mini']                    мини-босс
+//  ['spikes' | 'barrels' | 'walls', n]  n рядов препятствий с монетами в безопасном проходе
 export const LEVELS = [
   {
     theme: 'meadow', start: 'stone', zombieHp: 17, zombieDmg: 7,
     boss: { hp: 620, dmg: 17, pattern: 'slam', cd: 2.4, warn: 1.5 },
     segments: [
-      ['orbs', 8], ['gates', 'xp:8', 'hp:20'], ['orbs', 7], ['crowd', 4],
+      ['orbs', 8], ['gates', 'xp:8', 'hp:20'], ['orbs', 7], ['crowd', 4], ['orbs', 6],
       ['fork', [0.18, 2], 4], ['gates', 'dmg:20', '-xp:5'], ['anti', 8], ['crowd', 6],
-      ['gates', 'x2', 'rate:15'], ['orbs', 9], ['fork', [0.22, 2], 5], ['gates', 'hp:30', 'xp:12'], ['orbs', 7],
+      ['gates', 'x2', 'rate:15'], ['orbs', 9], ['fork', [0.22, 2], 5], ['gates', 'hp:30', 'xp:12'], ['orbs', 7], ['orbs', 5],
     ],
   },
   {
@@ -98,9 +114,10 @@ export const LEVELS = [
     mini: { hp: 320, dmg: 14, pattern: 'slam', cd: 2.2, warn: 1.35 },
     boss: { hp: 1350, dmg: 22, pattern: 'sweep', cd: 2.4, warn: 1.3 },
     segments: [
-      ['orbs', 8], ['gates', 'dmg:15', 'xp:10'], ['crowd', 6, 1], ['fork', [0.6, 2], 3],
-      ['gates', 'xp:12', '-hp:20'], ['anti', 9], ['mini'], ['orbs', 8], ['gates', 'rate:20', 'hp:30'], ['crowd', 8, 2],
-      ['fork', [0.3, 3], 3], ['gates', '-dmg:15', 'x2'], ['orbs', 8], ['gates', 'hp:35', 'dmg:20'],
+      ['orbs', 8], ['gates', 'dmg:15', 'xp:10'], ['spikes', 2], ['crowd', 6, 1], ['fork', [0.6, 2], 3],
+      ['gates', 'xp:12', '-hp:20'], ['anti', 8], ['mini'], ['orbs', 8], ['gates', 'rate:20', 'hp:30'],
+      ['spikes', 3], ['orbs', 5], ['crowd', 8, 2],
+      ['fork', [0.3, 3], 3], ['gates', '-dmg:15', 'x2'], ['orbs', 6], ['gates', 'hp:35', 'dmg:20'],
     ],
   },
   {
@@ -108,9 +125,9 @@ export const LEVELS = [
     mini: { hp: 700, dmg: 18, pattern: 'triple', cd: 2.3, warn: 1.25 },
     boss: { hp: 4200, dmg: 28, pattern: 'gap', cd: 2.5, warn: 1.4 },
     segments: [
-      ['orbs', 8], ['gates', 'xp:10', '-rate:15'], ['crowd', 7, 1], ['fork', [0.65, 2], 3],
+      ['orbs', 8], ['gates', 'xp:10', '-rate:15'], ['barrels', 2], ['crowd', 7, 1], ['fork', [0.65, 2], 3],
       ['gates', 'dmg:20', '-xp:10'], ['anti', 10], ['crowd', 8, 2, 1], ['gates', 'hp:30', 'xp:12'], ['mini'],
-      ['orbs', 8], ['fork', [0.28, 3], 3], ['gates', '-hp:25', 'rate:20'], ['anti', 9],
+      ['orbs', 6], ['spikes', 2], ['fork', [0.28, 3], 3], ['gates', '-hp:25', 'rate:20'], ['barrels', 3],
       ['gates', 'hp:35', 'dmg:15'], ['orbs', 8],
     ],
   },
@@ -119,10 +136,10 @@ export const LEVELS = [
     mini: { hp: 1800, dmg: 22, pattern: 'sweep', cd: 2.1, warn: 1.2 },
     boss: { hp: 13500, dmg: 30, pattern: 'chase', cd: 2.4, warn: 1.1 },
     segments: [
-      ['orbs', 8], ['gates', 'dmg:15', '-xp:8'], ['crowd', 8, 2], ['fork', [0.55, 2], 3],
-      ['gates', 'xp:14', '-dmg:20'], ['anti', 10], ['crowd', 8, 2, 1], ['mini'], ['gates', 'hp:30', 'rate:15'],
-      ['fork', [0.25, 3], 3], ['orbs', 9], ['gates', '-hp:25', 'x2'], ['crowd', 9, 3],
-      ['fork', [0.25, 3], 3], ['gates', 'hp:40', 'dmg:20'], ['orbs', 8],
+      ['orbs', 8], ['gates', 'dmg:15', '-xp:8'], ['walls', 2], ['crowd', 8, 2], ['fork', [0.55, 2], 3],
+      ['gates', 'xp:14', '-dmg:20'], ['anti', 8], ['crowd', 8, 2, 1], ['mini'], ['gates', 'hp:30', 'rate:15'],
+      ['barrels', 2], ['fork', [0.25, 3], 3], ['walls', 3], ['gates', '-hp:25', 'x2'], ['crowd', 9, 3],
+      ['fork', [0.25, 3], 3], ['spikes', 2], ['gates', 'hp:40', 'dmg:20'], ['orbs', 6],
     ],
   },
   {
@@ -130,10 +147,10 @@ export const LEVELS = [
     mini: { hp: 1800, dmg: 27, pattern: 'triple', cd: 2.0, warn: 1.15 },
     boss: { hp: 9000, dmg: 30, pattern: 'meteor', cd: 2.3, warn: 1.15 },
     segments: [
-      ['orbs', 8], ['gates', 'xp:12', '-hp:20'], ['crowd', 5, 1], ['fork', [0.6, 2], 3],
-      ['gates', 'dmg:20', '-rate:20'], ['anti', 11], ['crowd', 9, 3, 1], ['gates', 'hp:30', '-xp:10'], ['mini'],
-      ['orbs', 8], ['fork', [0.14, 3], 3], ['gates', 'rate:20', '-dmg:20'], ['anti', 10],
-      ['crowd', 10, 3, 1], ['fork', [0.17, 3], 3], ['gates', 'hp:40', 'dmg:15'], ['orbs', 8],
+      ['orbs', 8], ['gates', 'xp:12', '-hp:20'], ['spikes', 2], ['crowd', 5, 1], ['fork', [0.6, 2], 3],
+      ['gates', 'dmg:20', '-rate:20'], ['barrels', 2], ['anti', 8], ['crowd', 9, 3, 1], ['gates', 'hp:30', '-xp:10'], ['mini'],
+      ['orbs', 6], ['walls', 2], ['fork', [0.14, 3], 3], ['gates', 'rate:20', '-dmg:20'], ['barrels', 3],
+      ['crowd', 10, 3, 1], ['fork', [0.17, 3], 3], ['spikes', 2], ['gates', 'hp:40', 'dmg:15'], ['orbs', 8],
     ],
   },
   {
@@ -141,10 +158,10 @@ export const LEVELS = [
     mini: { hp: 2800, dmg: 28, pattern: 'gap', cd: 2.2, warn: 1.2 },
     boss: { hp: 27000, dmg: 46, pattern: 'halves', cd: 2.2, warn: 1.15 },
     segments: [
-      ['orbs', 8], ['gates', 'dmg:15', '-xp:10'], ['crowd', 5, 1], ['fork', [0.5, 2], 3],
-      ['gates', 'xp:14', '-hp:25'], ['anti', 11], ['crowd', 9, 3, 1], ['mini'], ['gates', 'hp:35', '-rate:20'],
-      ['fork', [0.25, 3], 3], ['orbs', 9], ['gates', 'rate:20', '-dmg:20'], ['crowd', 10, 3, 2],
-      ['fork', [0.25, 3], 3], ['gates', '-hp:30', 'x2'], ['anti', 10], ['gates', 'hp:45', 'dmg:20'], ['orbs', 8],
+      ['orbs', 8], ['gates', 'dmg:15', '-xp:10'], ['walls', 2], ['crowd', 5, 1], ['fork', [0.5, 2], 3],
+      ['gates', 'xp:14', '-hp:25'], ['spikes', 2], ['anti', 8], ['crowd', 9, 3, 1], ['mini'], ['gates', 'hp:35', '-rate:20'],
+      ['fork', [0.25, 3], 3], ['barrels', 3], ['gates', 'rate:20', '-dmg:20'], ['crowd', 10, 3, 2],
+      ['fork', [0.25, 3], 3], ['gates', '-hp:30', 'x2'], ['walls', 3], ['gates', 'hp:45', 'dmg:20'], ['spikes', 2], ['orbs', 6],
     ],
   },
 ];

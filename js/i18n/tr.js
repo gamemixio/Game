@@ -80,4 +80,6 @@ export default {
   'era.1': 'ŞÖVALYE!',
   'era.2': 'SÜPER KAHRAMAN!',
   'era.3': 'SİBER KAHRAMAN!',
+  'toast.obstacle': 'DİKKAT!',
+  'tip.obstacle': 'Dikenlerden, varillerden, duvarlardan kaç. Paraları takip et!',
 };

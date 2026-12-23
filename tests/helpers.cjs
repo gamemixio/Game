@@ -44,8 +44,9 @@ async function open(browser, server, { ctx = {}, init, save, sw = false, seed } 
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   page.on('request', (r) => { const u = r.url(); if (!u.startsWith(server.url.replace('/Game/', '')) && !u.startsWith('data:') && !u.startsWith('blob:')) external.push(u); });
-  await page.goto(server.url);
-  await page.waitForFunction(() => window.__game && window.__game.state().screen === 'home', null, { timeout: 60000 });
+  // под нагрузкой (несколько браузеров с программной графикой) загрузка бывает долгой
+  await page.goto(server.url, { timeout: 120000 });
+  await page.waitForFunction(() => window.__game && window.__game.state().screen === 'home', null, { timeout: 120000 });
   await page.evaluate(BOT);
   if (seed) await page.evaluate((s) => __game.seed(s), seed);
   return { context, page, errors, external, close: () => context.close() };
@@ -58,7 +59,33 @@ const BOT = `(() => {
   window.__snd = [];
   log.push = function (n) { window.__snd.push(n); return Array.prototype.push.call(this, n); };
   const mem = { fork: null };
+  // обойти ближайшие препятствия: свободный x, ближайший к желаемому
+  function avoid(x) {
+    const s = g.state(), up = g.upcoming();
+    const near = up.filter((u) => u.type === 'obstacle' && s.z - u.z > -1.3 && s.z - u.z < 8);
+    if (!near.length) return x;
+    const first = Math.min(...near.map((u) => s.z - u.z));
+    const row = near.filter((u) => s.z - u.z < first + 4);
+    const free = (v) => row.every((u) => v < u.from - 0.35 || v > u.to + 0.35);
+    const want = x === null ? s.x : x;
+    const nearest = (to, ok) => {
+      for (let off = 0; off <= 7.8; off += 0.1) {
+        for (const v of [to - off, to + off]) if (Math.abs(v) <= 3.9 && ok(v)) return v;
+      }
+      return null;
+    };
+    // вплотную к ряду - только внутри своего прохода, не лезть сквозь препятствие в соседний
+    const mine = first < 4 ? nearest(s.x, free) : null;
+    const same = (v) => { for (let p = Math.min(v, mine); p <= Math.max(v, mine); p += 0.1) if (!free(p)) return false; return free(v); };
+    const v = nearest(want, mine === null ? free : same);
+    if (v !== null) return v;
+    return x;
+  }
   function decide(o) {
+    const x = pick(o);
+    return o.policy === 'idle' || o.policy === 'worst' ? x : avoid(x);
+  }
+  function pick(o) {
     const s = g.state(), up = g.upcoming(), hz = s.z;
     const ahead = (u) => hz - u.z;
     const zones = up.filter((u) => u.type === 'danger');
@@ -76,6 +103,7 @@ const BOT = `(() => {
       return best;
     }
     if (o.policy === 'idle') return null;
+    if (s.boss && !worst) return 0; // как игрок: целится в босса
     const forks = up.filter((u) => u.type === 'fork' && ahead(u) < 30);
     if (forks.length === 2) {
       const d = hz - ahead(forks[0]);

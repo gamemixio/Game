@@ -80,4 +80,6 @@ export default {
   'era.1': 'CAVALEIRO!',
   'era.2': 'SUPER-HERÓI!',
   'era.3': 'CIBER-HERÓI!',
+  'toast.obstacle': 'CUIDADO!',
+  'tip.obstacle': 'Desvie de espinhos, barris e muros. Siga as moedas!',
 };

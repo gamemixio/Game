@@ -22,7 +22,8 @@ async function parallel(jobs) {
 
 (async () => {
   if (process.argv[2] === '--parallel') return parallel(Number(process.argv[3]) || 3);
-  const server = await H.serve(), browser = await H.launch();
+  const server = await H.serve();
+  let browser = await H.launch();
   const filter = process.argv[2] || '';
   let pass = 0; const failed = [];
   for (const file of fs.readdirSync(__dirname).filter((f) => /^t_.*\.cjs$/.test(f)).sort()) {
@@ -43,6 +44,8 @@ async function parallel(jobs) {
         console.log(`FAIL ${full} (${((Date.now() - t) / 1000).toFixed(1)}s)\n     ${e.message.split('\n').slice(0, 25).join('\n     ')}`);
       }
       for (const c of contexts) await c.close().catch(() => {});
+      // после тяжёлого теста браузер долго приходит в себя - берём свежий
+      if (Date.now() - t > 45000) { await browser.close(); browser = await H.launch(); }
     }
   }
   console.log(`\nИтого: ${pass} прошло, ${failed.length} упало`);

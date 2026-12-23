@@ -80,4 +80,6 @@ export default {
   'era.1': 'RYCERZ!',
   'era.2': 'SUPERBOHATER!',
   'era.3': 'CYBERBOHATER!',
+  'toast.obstacle': 'UWAGA!',
+  'tip.obstacle': 'Omijaj kolce, beczki i ściany. Idź za monetami!',
 };

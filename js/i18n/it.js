@@ -80,4 +80,6 @@ export default {
   'era.1': 'CAVALIERE!',
   'era.2': 'SUPEREROE!',
   'era.3': 'CYBER EROE!',
+  'toast.obstacle': 'ATTENTO!',
+  'tip.obstacle': 'Schiva spuntoni, barili e muri. Segui le monete!',
 };
