@@ -28,12 +28,13 @@ const script = () => { if (location.hostname !== 'localhost') scripted = true; }
 
 // куда пускает аккаунт: без регистрации - только ник, в бане - только экран блокировки
 const gate = () => (!account.registered() ? 'nick' : account.banned() ? 'banned' : null);
-const ROOTS = ['home', 'nick', 'banned']; // на них «Назад» закрывает игру
+const ROOTS = ['home', 'nick', 'banned', 'gift']; // на них «Назад» закрывает игру
 
 function setScreen(name) {
   screen = name;
   ui.screen(name);
   ui.show('boss-bar', false);
+  if (name === 'gift') profile.openGift();
   debugPanel?.close();
   if (name !== 'game') { ui.show('tutorial', false); ui.show('warning', false); ui.hideToast(); }
   if (name === 'game') requestWake(); else releaseWake();
@@ -88,7 +89,7 @@ function goHome() {
   run = createRun(level);
   ui.text('home-coins', save.data.coins);
   homeInfo();
-  setScreen(gate() || 'home');
+  setScreen(gate() || (account.gifts().length ? 'gift' : 'home'));
   profile.paint();
   audio.playMusic('menu');
   if (!account.syncing() && Date.now() - account.syncedAt > 30000) account.sync();
@@ -108,10 +109,15 @@ function accountChanged(kind) {
   if (account.banned()) { if (free) setScreen('banned'); return; }
   // зарегистрировали в другой вкладке или разбанили
   if (screen === 'banned' || screen === 'nick') { goHome(); return; }
-  if (screen === 'home') {
+  if (screen === 'gift' && !account.gifts().length) { goHome(); return; }
+  if (screen === 'home' || screen === 'gift') {
     // другой уровень на главном - другая картинка за кнопками
     if (before !== s.unlocked + ':' + s.runSeed) goHome();
-    else { ui.text('home-coins', s.coins); homeInfo(); }
+    else {
+      ui.text('home-coins', s.coins); homeInfo();
+      // подарок - только с главного: не посреди забега и не поверх итога
+      if (screen === 'home' && account.gifts().length) setScreen('gift');
+    }
   } else if (screen === 'shop') refreshShop();
   else if (screen === 'levels') buildLevelList();
 }
@@ -359,6 +365,7 @@ function bindButtons() {
     onDelete: (from) => { confirmFrom = from; setScreen('confirm'); },
     onBack: () => setScreen(confirmFrom),
     onCheck: () => account.sync(),
+    onGiftRead: () => setScreen(account.gifts().length ? 'gift' : 'home'),
     onRegistered: () => {
       // начинаем с нуля: стираем только теперь, когда сервер подтвердил регистрацию
       save.resetProgress();
@@ -372,7 +379,7 @@ function bindButtons() {
   for (const id of ['btn-sound', 'btn-pause-sound']) on(id, () => toggle('sound'));
 }
 
-const PRIMARY = { home: 'btn-play', pause: 'btn-resume', win: 'btn-next', lose: 'btn-retry', shop: 'btn-shop-back', lang: 'btn-lang-back', settings: 'btn-settings-back' };
+const PRIMARY = { home: 'btn-play', pause: 'btn-resume', win: 'btn-next', lose: 'btn-retry', shop: 'btn-shop-back', lang: 'btn-lang-back', settings: 'btn-settings-back', gift: 'btn-gift-ok' };
 function onPrimary() {
   if (screen === 'levels') { startLevel(save.data.unlocked); return; }
   ui.el(PRIMARY[screen])?.click();
@@ -517,7 +524,7 @@ function load() {
   setInterval(() => {
     if (document.hidden) return;
     const age = Date.now() - account.syncedAt;
-    if (account.banned() || account.pending() ? age > 15000 : screen === 'home' && age > 60000) account.sync();
+    if (account.banned() || account.pending() || account.unacked() ? age > 15000 : screen === 'home' && age > 60000) account.sync();
   }, 5000);
   expose();
   if (account.registered()) save.applyAccount(account.view());

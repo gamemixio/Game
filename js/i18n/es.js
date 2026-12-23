@@ -123,4 +123,8 @@ export default {
   'del.text': 'El apodo, las monedas y todo el progreso se borrarán para siempre. No se pueden recuperar.',
   'del.yes': 'Borrar',
   'del.no': 'Cancelar',
+  'gift.title': 'Regalo',
+  'gift.message': 'Mensaje',
+  'gift.item': 'Objeto',
+  'gift.ok': 'GENIAL',
 };

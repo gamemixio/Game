@@ -123,4 +123,8 @@ export default {
   'del.text': 'Nick, monety i cały postęp zostaną usunięte na zawsze. Nie da się ich przywrócić.',
   'del.yes': 'Usuń',
   'del.no': 'Anuluj',
+  'gift.title': 'Prezent',
+  'gift.message': 'Wiadomość',
+  'gift.item': 'Przedmiot',
+  'gift.ok': 'SUPER',
 };

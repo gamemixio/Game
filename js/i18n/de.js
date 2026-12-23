@@ -123,4 +123,8 @@ export default {
   'del.text': 'Name, Münzen und Fortschritt werden für immer gelöscht. Das lässt sich nicht rückgängig machen.',
   'del.yes': 'Löschen',
   'del.no': 'Abbrechen',
+  'gift.title': 'Geschenk',
+  'gift.message': 'Nachricht',
+  'gift.item': 'Gegenstand',
+  'gift.ok': 'SUPER',
 };

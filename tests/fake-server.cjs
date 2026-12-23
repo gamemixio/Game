@@ -102,6 +102,7 @@ class Fake {
     if (name === 'sync_player') { p.lang = body.p_lang; p.version = body.p_version; return [200, p]; }
     if (p.banned) return no('BANNED');
     if (name === 'submit_runs') return [200, { results: body.p_runs.map((r) => this.run(p, r)), player: p }];
+    if (name === 'read_gift') { p.gifts = p.gifts.filter((g) => g.id !== body.p_gift); return [200, { ok: true }]; }
     if (name === 'buy_upgrade') {
       const list = PRICES[body.p_kind], cur = p.upgrades[body.p_kind];
       if (cur !== body.p_level) return no('STALE');

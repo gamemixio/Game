@@ -9,7 +9,7 @@ export function initInput({ onDrag, onPrimary, onPause, onGesture }) {
   const unlock = () => onGesture();
   addEventListener('pointerdown', (e) => {
     unlock();
-    if (e.target.closest && e.target.closest('button, a, input, #screen-levels, #screen-shop, #screen-lang, #screen-nick, #screen-settings, #screen-banned, #screen-confirm')) return;
+    if (e.target.closest && e.target.closest('button, a, input, #screen-levels, #screen-shop, #screen-lang, #screen-nick, #screen-settings, #screen-banned, #screen-confirm, #screen-gift')) return;
     if (e.isPrimary) { fingers.clear(); id = null; } // других касаний нет: забыть потерянные
     fingers.set(e.pointerId, e.clientX);
     if (id === null) id = e.pointerId;

@@ -6,6 +6,7 @@ import { VERSION } from '../version.js';
 
 const ACCOUNT = 'levelupper.account.v1';
 const QUEUE = 'levelupper.queue.v1';
+const READ = 'levelupper.gifts.v1'; // закрытые игроком подарки, о которых сервер ещё не знает
 const BATCH = 100;
 
 let langOf = () => 'en';
@@ -26,6 +27,17 @@ const queue = () => {
   return Array.isArray(list) ? list.filter((e) => e && e.uid === uid) : [];
 };
 export const pending = () => queue().length;
+
+const readList = () => {
+  const r = read(READ);
+  return r && r.uid === auth.session()?.uid && Array.isArray(r.ids) ? r.ids : [];
+};
+export const unacked = () => readList().length;
+// подарки и сообщения, которые игрок ещё не видел (монеты из них уже в балансе)
+export function gifts() {
+  const done = new Set(readList());
+  return (player()?.gifts || []).filter((g) => !done.has(g.id));
+}
 
 // то, что показывает игра: сервер плюс ещё не сданные забеги
 export function view() {
@@ -114,10 +126,31 @@ async function flush() {
   }
 }
 
+export function readGift(id) {
+  write(READ, { uid: auth.session()?.uid, ids: [...new Set([...readList(), id])] });
+  return sync();
+}
+
+// Сообщить серверу о прочитанном. Не вышло - повторим в следующий раз.
+async function sendRead() {
+  for (const id of readList()) {
+    try {
+      await rpc('read_gift', { p_gift: id });
+    } catch (e) {
+      if (e.kind === 'lost' || e.code === 'NOT_REGISTERED') throw e;
+      if (e.code !== 'NOT_FOUND') return;
+    }
+    const a = account();
+    if (a) write(ACCOUNT, { ...a, player: { ...a.player, gifts: (a.player.gifts || []).filter((g) => g.id !== id) } });
+    write(READ, { uid: auth.session()?.uid, ids: readList().filter((x) => x !== id) });
+  }
+}
+
 async function exchange() {
   if (!registered()) return true;
   try {
     try { await flush(); } catch (e) { if (e.code !== 'BANNED') throw e; }
+    await sendRead();
     store(await rpc('sync_player', { p_lang: langOf(), p_version: VERSION }));
     return true;
   } catch (e) {
@@ -199,4 +232,4 @@ export function remove() {
 }
 
 // другая вкладка изменила аккаунт или очередь
-export const isAccountKey = (key) => key === ACCOUNT || key === QUEUE || key === 'levelupper.auth.v1';
+export const isAccountKey = (key) => key === ACCOUNT || key === QUEUE || key === READ || key === 'levelupper.auth.v1';

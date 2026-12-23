@@ -123,4 +123,8 @@ export default {
   'del.text': 'Your nickname, coins and all progress will be deleted forever. They cannot be restored.',
   'del.yes': 'Delete',
   'del.no': 'Cancel',
+  'gift.title': 'Gift',
+  'gift.message': 'Message',
+  'gift.item': 'Item',
+  'gift.ok': 'GREAT',
 };

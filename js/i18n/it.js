@@ -123,4 +123,8 @@ export default {
   'del.text': 'Nickname, monete e progressi saranno eliminati per sempre. Non si possono recuperare.',
   'del.yes': 'Elimina',
   'del.no': 'Annulla',
+  'gift.title': 'Regalo',
+  'gift.message': 'Messaggio',
+  'gift.item': 'Oggetto',
+  'gift.ok': 'OTTIMO',
 };

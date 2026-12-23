@@ -1,5 +1,5 @@
 // Сервис-воркер: сначала сеть (чтобы доходили обновления), запас из кэша для игры без интернета.
-const CACHE = 'levelupper-v9';
+const CACHE = 'levelupper-v10';
 const FILES = [
   './',
   './assets/app-icon-192.png',
@@ -132,6 +132,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  // админка - отдельное приложение: в кэш игры не попадает
+  if (new URL(req.url).pathname.startsWith(new URL('./admin/', self.location.href).pathname)) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const ctrl = new AbortController();

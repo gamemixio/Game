@@ -7,7 +7,7 @@ import * as audio from './audio.js';
 
 const DRAFT = 'levelupper.nick';
 const $ = (id) => document.getElementById(id);
-let nickError = '', failed = false, busy = false, deleteError = '', copied = false;
+let nickError = '', failed = false, busy = false, deleteError = '', copied = false, giftAt = 0;
 
 export const errorKey = (e) => (e.kind === 'rate' ? 'net.limit'
   : e.kind === 'network' ? 'net.offline'
@@ -23,6 +23,24 @@ function paintNick() {
   $('nick-input').readOnly = busy;
 }
 
+// Окошко подарка или сообщения от владельца игры. Его текст - только textContent, без перевода.
+function paintGift() {
+  const g = account.gifts()[0];
+  if (!g) return;
+  $('gift-title').textContent = t(!g.coins && !g.item_id ? 'gift.message' : 'gift.title');
+  $('gift-coins').classList.toggle('hidden', !g.coins);
+  $('gift-amount').textContent = '+' + g.coins;
+  $('gift-text').classList.toggle('hidden', !g.message);
+  $('gift-body').textContent = g.message || '';
+  $('gift-item').classList.toggle('hidden', !g.item_id);
+  $('gift-item-id').textContent = g.item_id || '';
+}
+export function openGift() {
+  giftAt = performance.now();
+  paintGift();
+  $('gift-text').scrollTop = 0;
+}
+
 export function paint() {
   const p = account.player();
   for (const e of document.querySelectorAll('.privacy-link')) e.href = `./privacy.html?lang=${lang()}`;
@@ -34,9 +52,10 @@ export function paint() {
   $('delete-error').textContent = deleteError ? t(deleteError) : '';
   $('btn-delete-yes').disabled = busy;
   paintNick();
+  paintGift();
 }
 
-export function init({ onRegistered, onDeleted, onDelete, onSettings, onBack, onHome, onCheck }) {
+export function init({ onRegistered, onDeleted, onDelete, onSettings, onBack, onHome, onCheck, onGiftRead }) {
   const input = $('nick-input');
   try { input.value = localStorage.getItem(DRAFT) || ''; } catch { /* приватный режим */ }
   input.addEventListener('input', () => {
@@ -86,6 +105,13 @@ export function init({ onRegistered, onDeleted, onDelete, onSettings, onBack, on
   on('btn-delete', ask('settings'));
   on('btn-banned-delete', ask('banned'));
   on('btn-delete-no', onBack);
+  on('btn-gift-ok', () => {
+    // окошко появилось под пальцем (или это двойное нажатие) - не считаем прочитанным
+    if (performance.now() - giftAt < 400) return;
+    const g = account.gifts()[0];
+    if (g) account.readGift(g.id);
+    onGiftRead();
+  });
   on('btn-banned-check', onCheck);
   on('btn-delete-yes', async () => {
     if (busy) return;

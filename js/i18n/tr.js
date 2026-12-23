@@ -123,4 +123,8 @@ export default {
   'del.text': 'Takma adın, altınların ve tüm ilerlemen kalıcı olarak silinecek. Geri alınamaz.',
   'del.yes': 'Sil',
   'del.no': 'Vazgeç',
+  'gift.title': 'Hediye',
+  'gift.message': 'Mesaj',
+  'gift.item': 'Eşya',
+  'gift.ok': 'HARİKA',
 };

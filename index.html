@@ -223,6 +223,16 @@ try { var l; try { l = JSON.parse(localStorage.getItem('levelupper.save.v1')).la
     </div>
   </section>
 
+  <section id="screen-gift" class="screen dim hidden">
+    <div class="card">
+      <div id="gift-title" class="card-title"></div>
+      <div id="gift-coins" class="reward"><img src="./assets/icons/coin.svg" alt=""><span id="gift-amount"></span></div>
+      <div id="gift-text" class="card-text"><bdi id="gift-body" dir="auto"></bdi></div>
+      <div id="gift-item" class="profile-id"><span data-i18n="gift.item"></span>: <bdi id="gift-item-id"></bdi></div>
+      <button id="btn-gift-ok" class="btn huge green"><span data-i18n="gift.ok"></span></button>
+    </div>
+  </section>
+
   <section id="screen-loading" class="screen">
     <svg class="logo" viewBox="0 0 360 230" role="img" aria-label="LEVEL UPPER"><use href="#logo"/></svg>
     <div class="dots"><i></i><i></i><i></i></div>

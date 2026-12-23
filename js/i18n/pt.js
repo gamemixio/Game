@@ -123,4 +123,8 @@ export default {
   'del.text': 'Apelido, moedas e todo o progresso serão apagados para sempre. Não dá para recuperar.',
   'del.yes': 'Excluir',
   'del.no': 'Cancelar',
+  'gift.title': 'Presente',
+  'gift.message': 'Mensagem',
+  'gift.item': 'Item',
+  'gift.ok': 'ÓTIMO',
 };

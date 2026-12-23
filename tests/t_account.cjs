@@ -324,6 +324,76 @@ module.exports = [
     await until(page, 'nick'); await until(other, 'nick');
   }],
 
+  ['подарок: только на главном, несколько по очереди, монеты не удваиваются, прочитанный не возвращается', async ({ open }) => {
+    const { page, fake, uid } = await open({ save: { coins: 100 }, netErrors: true });
+    const p = () => fake.players.get(uid);
+    const give = (list) => { for (const g of list) { p().gifts.push({ coins: 0, message: '', item_id: null, ...g }); p().coins += g.coins || 0; } };
+    const t = (k) => page.evaluate((k) => import('./js/i18n/index.js').then((m) => m.t(k)), k);
+    const ok = async () => { await page.waitForTimeout(450); await page.click('#btn-gift-ok'); await idle(page); };
+    // во время забега и поверх итога не показывается
+    await page.click('#btn-play');
+    const long = 'Привет <img src=x onerror=1> <b>!</b>\n' + 'очень длинный текст '.repeat(25);
+    give([{ id: 1, coins: 50 }]);
+    await resume(page);
+    assert.notStrictEqual(await state(page), 'gift');
+    assert.strictEqual(await page.isVisible('#screen-gift'), false);
+    await win(page, 1); await idle(page);
+    assert.strictEqual(await state(page), 'win');
+    await resume(page);
+    assert.strictEqual(await state(page), 'win');
+    give([{ id: 2, message: long }, { id: 3, coins: 5, item_id: 'skin-x', message: 'всем' }]);
+    await resume(page);
+    await page.click('#btn-win-home'); await idle(page);
+    assert.strictEqual(await state(page), 'gift');
+    const coins = p().coins;
+    assert.strictEqual((await local(page, 'save.v1')).coins, coins);
+    assert.strictEqual(await text(page, '#gift-title'), await t('gift.title'));
+    assert.strictEqual(await text(page, '#gift-amount'), '+50');
+    assert.strictEqual(await page.isVisible('#gift-text'), false);
+    // нажатие в первый миг и двойное нажатие ничего не закрывают
+    await ok();
+    await page.evaluate(() => document.getElementById('btn-gift-ok').click());
+    assert.strictEqual(await text(page, '#gift-title'), await t('gift.message'));
+    assert.strictEqual(await page.locator('#gift-text img, #gift-text b').count(), 0);
+    assert.strictEqual(await page.locator('bdi#gift-body').textContent(), long);
+    await page.setViewportSize({ width: 320, height: 568 });
+    const box = await page.evaluate(() => { const e = document.getElementById('gift-text'), b = document.getElementById('btn-gift-ok').getBoundingClientRect(); return [e.scrollHeight > e.clientHeight, b.top >= 0 && b.bottom <= innerHeight, document.documentElement.scrollWidth <= innerWidth]; });
+    assert.deepStrictEqual(box, [true, true, true]);
+    await ok();
+    assert.strictEqual(await text(page, '#gift-item-id'), 'skin-x');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(450); await page.keyboard.press('Enter'); await idle(page);
+    assert.strictEqual(await state(page), 'home');
+    assert.strictEqual(fake.count('read_gift'), 3);
+    assert.strictEqual(p().gifts.length, 0);
+    assert.strictEqual(await text(page, '#home-coins'), String(coins));
+    assert.strictEqual((await local(page, 'save.v1')).coins, coins);
+    await page.reload(); await until(page, 'home'); await idle(page);
+    assert.strictEqual(await state(page), 'home');
+  }],
+
+  ['подарок без интернета: закрыт - не повторяется и после перезапуска, сервер узнаёт позже', async ({ open }) => {
+    const { page, fake, uid } = await open({ netErrors: true });
+    fake.players.get(uid).gifts.push({ id: 9, coins: 0, message: 'один', item_id: null });
+    await resume(page);
+    await until(page, 'gift');
+    fake.offline = true;
+    await page.reload(); await until(page, 'gift'); await idle(page);
+    await page.waitForTimeout(450); await page.click('#btn-gift-ok'); await idle(page);
+    assert.strictEqual(await state(page), 'home');
+    assert.strictEqual(fake.players.get(uid).gifts.length, 1);
+    await page.reload(); await until(page, 'home'); await idle(page);
+    fake.offline = false;
+    fake.faults.push({ name: 'read_gift', status: 500 });
+    await resume(page); // сервер всё ещё считает непрочитанным
+    assert.strictEqual(await state(page), 'home');
+    assert.strictEqual(fake.players.get(uid).gifts.length, 1);
+    await online(page);
+    assert.strictEqual(fake.players.get(uid).gifts.length, 0);
+    assert.strictEqual(await state(page), 'home');
+    assert.deepStrictEqual((await local(page, 'gifts.v1')).ids, []);
+  }],
+
   ['страницы политики и удаления: 10 языков, только почта для игроков', async ({ open, server }) => {
     const { page } = await open();
     for (const file of ['privacy', 'delete']) {

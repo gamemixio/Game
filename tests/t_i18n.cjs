@@ -20,7 +20,7 @@ async function dicts() {
 
 // Слова, которые в этом языке и правда пишутся как по-английски.
 const SAME_AS_EN = {
-  'ui.title': CODES,
+  'ui.title': CODES, 'gift.message': ['fr'], 'gift.item': ['pt'],
   'ui.boss': ['de', 'fr', 'it', 'pl', 'tr'], 'ui.bossWarning': ['de', 'it', 'pl', 'tr'], 'boss.default': ['de', 'fr', 'it', 'pl', 'tr'],
   'boss.mini': ['fr', 'it'], 'boss.city': ['it', 'tr'],
   'ui.pause': ['de', 'fr'], 'ui.champion': ['de'], 'ui.oops': ['it'], 'ui.level': ['de'], 'ui.levels': [], 'ui.home': ['it'],
@@ -59,6 +59,11 @@ async function layout({ name, code }) {
     if (name === 'settings') { put('profile-nick', 'W'.repeat(20)); put('profile-code', 'WWWWWW'); put('copy-label', longest(['set.copy', 'set.copied'])); }
     if (name === 'banned') put('banned-code', 'WWWWWW');
     if (name === 'confirm') put('delete-error', i18n.t('net.offline'));
+    if (name === 'gift') {
+      for (const id of ['gift-coins', 'gift-text', 'gift-item']) document.getElementById(id).classList.remove('hidden');
+      put('gift-title', longest(['gift.title', 'gift.message'])); put('gift-amount', '+1000000000');
+      put('gift-body', 'W'.repeat(120)); put('gift-item-id', 'W'.repeat(30));
+    }
     if (name === 'lose') {
       const tips = ['zombie1', 'zombie2', 'boss1', 'boss2', 'fury', 'gate', 'skull', 'shop', 'obstacle'].map((k) => i18n.t('tip.' + k));
       ui.text('lose-tip', tips.sort((a, b) => b.length - a.length)[0]);
@@ -73,7 +78,7 @@ async function layout({ name, code }) {
   const bad = [];
   const root = document.getElementById('ui');
   const shown = (e) => e.checkVisibility({ visibilityProperty: true });
-  const scroller = (e) => e.closest('#levels-grid, #shop-list, #lang-list, .screen.dim, #screen-home, #screen-lang, #screen-nick, #screen-settings, #screen-banned, #screen-confirm');
+  const scroller = (e) => e.closest('#levels-grid, #shop-list, #lang-list, .screen.dim, #screen-home, #screen-lang, #screen-nick, #screen-settings, #screen-banned, #screen-confirm, #gift-text');
   const range = document.createRange();
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const texts = [];
@@ -310,7 +315,7 @@ module.exports = [
     for (const code of CODES) {
       await setLang(page, code);
       const src = `(${layout.toString().replace('CYRILLIC_BANNED', String(LATIN.includes(code)))})`;
-      for (const name of ['home', 'levels', 'shop', 'lang', 'game', 'pause', 'win', 'lose', 'nick', 'settings', 'banned', 'confirm']) {
+      for (const name of ['home', 'levels', 'shop', 'lang', 'game', 'pause', 'win', 'lose', 'nick', 'settings', 'banned', 'confirm', 'gift']) {
         const res = await page.evaluate(`${src}(${JSON.stringify({ name, code })})`);
         for (const b of res) bad.push(`${code} ${name}: ${b}`);
       }

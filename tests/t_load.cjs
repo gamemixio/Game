@@ -56,6 +56,25 @@ module.exports = [
     const need = ['assets', 'js', 'vendor', 'css'].flatMap(walk).filter((f) => !/\.txt$|LICENSE$/.test(f));
     assert.deepStrictEqual(need.filter((f) => !listed.includes(f)), []);
   }],
+  ['сервис-воркер не кладёт админку в кэш игры', async ({ browser }) => {
+    const server = await serve();
+    const s = await rawOpen(browser, server, { sw: true });
+    try {
+      await s.page.evaluate(() => navigator.serviceWorker.ready);
+      await s.page.reload();
+      await s.page.waitForFunction(() => navigator.serviceWorker.controller && window.__game?.state().screen === 'home', null, { timeout: 60000 });
+      const cached = await s.page.evaluate(async () => {
+        const files = ['admin/', 'admin/index.html', 'admin/admin.js', 'admin/admin.css', 'README.md'];
+        for (const f of files) await fetch('./' + f);
+        await new Promise((r) => setTimeout(r, 500));
+        const out = [];
+        for (const f of files) if (await caches.match('./' + f)) out.push(f);
+        return out;
+      });
+      assert.deepStrictEqual(cached, ['README.md']); // прочее кэшируется как раньше
+      assert.deepStrictEqual(s.errors, []);
+    } finally { await s.close(); await server.close(); }
+  }],
   ['офлайн после первой загрузки (сервер выключен)', async ({ browser }) => {
     const server = await serve();
     const s = await rawOpen(browser, server, { sw: true });

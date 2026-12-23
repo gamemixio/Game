@@ -123,4 +123,8 @@ export default {
   'del.text': 'Le pseudo, les pièces et toute la progression seront supprimés pour toujours. C’est irréversible.',
   'del.yes': 'Supprimer',
   'del.no': 'Annuler',
+  'gift.title': 'Cadeau',
+  'gift.message': 'Message',
+  'gift.item': 'Objet',
+  'gift.ok': 'SUPER',
 };

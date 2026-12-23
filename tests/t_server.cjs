@@ -70,6 +70,20 @@ module.exports = [
     await resume(page); await until(page, 'banned');
     await world.call(boss, 'admin_set_ban', p.id, false);
     await page.click('#btn-banned-check'); await until(page, 'home');
+    // подарок одному и всем через настоящие функции базы
+    const before = (await row()).coins;
+    await world.call(boss, 'admin_send_gift', p.id, 25, 'лично', null, false);
+    await world.sql("update game.players set created_at = now() - interval '1 minute';");
+    await world.call(boss, 'admin_send_gift', null, 0, 'всем', null, true);
+    await resume(page); await until(page, 'gift');
+    assert.strictEqual((await local()).coins, before + 25);
+    for (const want of ['лично', 'всем']) {
+      assert.strictEqual(await page.textContent('#gift-body'), want);
+      await page.waitForTimeout(450); await page.click('#btn-gift-ok'); await idle(page);
+    }
+    assert.strictEqual(await world.sql('select count(*) from game.gift_claims where read_at is null;'), '0');
+    await resume(page);
+    assert.deepStrictEqual([(await local()).coins, await page.evaluate(() => __game.state().screen)], [before + 25, 'home']);
     await page.click('#btn-profile'); await page.click('#btn-delete'); await page.click('#btn-delete-yes');
     await until(page, 'nick');
     assert.strictEqual(await world.sql('select count(*) from game.players;'), '0');

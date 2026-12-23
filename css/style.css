@@ -293,6 +293,11 @@ img { -webkit-user-drag: none; pointer-events: none; display: block; }
 .profile-id { font-size: calc(var(--u) * 18); }
 #profile-code, #banned-code { pointer-events: auto; -webkit-user-select: text; user-select: text; }
 
+/* подарок: длинное сообщение прокручивается, кнопка остаётся на экране */
+#screen-gift .card { flex: none; padding-top: calc(var(--u) * 24); }
+#gift-text { pointer-events: auto; touch-action: pan-y; width: 100%; max-height: 32vh; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; flex: none; }
+#gift-item { max-width: 100%; text-align: center; overflow-wrap: anywhere; }
+
 /* длинные слова в переводах (русский вид не меняется) */
 html:not([lang=ru]) .btn.huge { font-size: calc(var(--u) * 32); gap: calc(var(--u) * 8); }
 html:not([lang=ru]) #toast.epic { font-size: calc(var(--u) * 39); }
