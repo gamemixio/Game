@@ -2,7 +2,7 @@
 
 Детский 3D-раннер для Android: веди героя пальцем, собирай опыт и оружие, выбирай путь на развилке и побеждай боссов.
 
-**Играть:** https://maks32134.github.io/Game/
+**Играть:** https://gamemixio.github.io/Game/
 
 ![Забег](docs/img/run.png)
 ![Боссы](docs/img/boss.png)
