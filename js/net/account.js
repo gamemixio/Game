@@ -2,7 +2,7 @@
 import { post, NetError } from './http.js';
 import * as auth from './auth.js';
 import { read, write, withLock } from './store.js';
-import { VERSION } from '../version.js';
+import { build } from './device.js';
 
 const ACCOUNT = 'levelupper.account.v1';
 const QUEUE = 'levelupper.queue.v1';
@@ -151,7 +151,7 @@ async function exchange() {
   try {
     try { await flush(); } catch (e) { if (e.code !== 'BANNED') throw e; }
     await sendRead();
-    store(await rpc('sync_player', { p_lang: langOf(), p_version: VERSION }));
+    store(await rpc('sync_player', { p_lang: langOf(), p_version: build() }));
     return true;
   } catch (e) {
     handle(e);
@@ -183,7 +183,7 @@ export function register(nick) {
   registering ||= track(withLock('lu-sync', async () => {
     const call = async () => {
       await auth.signIn();
-      return rpc('register_player', { p_nick: nick, p_lang: langOf(), p_version: VERSION });
+      return rpc('register_player', { p_nick: nick, p_lang: langOf(), p_version: build() });
     };
     let p;
     try {
@@ -211,7 +211,7 @@ export function buy(kind) {
     } catch (e) {
       // уже куплено или монет на сервере меньше: берём свежее состояние
       if (e.code === 'STALE' || e.code === 'NOT_ENOUGH_COINS') {
-        store(await rpc('sync_player', { p_lang: langOf(), p_version: VERSION }));
+        store(await rpc('sync_player', { p_lang: langOf(), p_version: build() }));
       } else handle(e);
       throw e;
     }

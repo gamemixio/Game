@@ -27,11 +27,14 @@ export function init(canvas) {
   scene.add(hero.group);
   resize();
   addEventListener('resize', resize);
+  // поворот, панели Safari, клавиатура: следим за настоящим размером холста
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
   Art.warmup?.(renderer); // все шейдеры и общие модели - ещё под экраном загрузки
 }
 
 export function resize() {
-  const w = innerWidth || 390, h = innerHeight || 844;
+  const el = renderer.domElement;
+  const w = el.clientWidth || innerWidth || 390, h = el.clientHeight || innerHeight || 844;
   renderer.setPixelRatio(ratio);
   renderer.setSize(w, h, false);
   camera.aspect = w / h;

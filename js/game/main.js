@@ -511,12 +511,14 @@ function load() {
   });
   bindButtons();
   soundButtons();
-  initInput({ onDrag, onPrimary, onPause: onPauseKey, onGesture: () => audio.unlock() });
+  initInput({ onDrag, onPrimary, onPause: onPauseKey, onGesture: (e) => audio.unlock(e) });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { setPaused(true); audio.suspend(); world.watchFps(0, false); }
     else { audio.resume(); if (screen === 'game') requestWake(); account.sync(); }
     last = performance.now();
   });
+  // возврат из кэша страницы или из другого приложения без visibilitychange
+  for (const type of ['pageshow', 'focus']) addEventListener(type, () => { if (!document.hidden) audio.resume(); });
   addEventListener('popstate', onBack);
   addEventListener('online', () => account.sync());
   addEventListener('storage', (e) => { if (account.isAccountKey(e.key)) accountChanged('state'); });

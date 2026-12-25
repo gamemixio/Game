@@ -82,6 +82,47 @@ module.exports = [
       assert.deepStrictEqual(await open('admin.html'), ['/Game/admin.html', 404, true]);
     } finally { await s.close(); await server.close(); }
   }],
+  ['щипок и двойной тап гасятся; холст следует за своим размером; потеря WebGL переживается', async ({ browser }) => {
+    const server = await serve();
+    const s = await rawOpen(browser, server);
+    try {
+      await s.page.waitForFunction(() => window.__game?.state().screen === 'home', null, { timeout: 60000 });
+      const r = await s.page.evaluate(() => {
+        const stopped = (type, target) => { const e = new Event(type, { bubbles: true, cancelable: true }); target.dispatchEvent(e); return e.defaultPrevented; };
+        const c = document.querySelector('canvas');
+        const nick = document.getElementById('nick-input');
+        return [stopped('gesturestart', c), stopped('selectstart', c), stopped('selectstart', nick), (() => { const el = document.getElementById('shop-list'); const e = new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: [new Touch({ identifier: 2, target: el, clientX: 9, clientY: 99 })] }); el.dispatchEvent(e); return e.defaultPrevented; })()];
+      });
+      assert.deepStrictEqual(r, [true, true, false, false]);
+      const tap = (sel) => s.page.evaluate((sel) => {
+        const el = document.querySelector(sel);
+        const touch = () => new Touch({ identifier: 1, target: el, clientX: 5, clientY: 5 });
+        return [0, 1].map(() => {
+          el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [touch()] }));
+          const e = new TouchEvent('touchend', { bubbles: true, cancelable: true, changedTouches: [touch()] });
+          el.dispatchEvent(e); return e.defaultPrevented;
+        });
+      }, sel);
+      assert.deepStrictEqual(await tap('canvas'), [false, true]);
+      await s.page.waitForTimeout(400);
+      assert.deepStrictEqual(await tap('#btn-levels'), [false, false]);
+      // холст стал ниже без события resize окна (панели, стили)
+      await s.page.addStyleTag({ content: 'canvas { height: 300px !important; }' });
+      await s.page.waitForFunction(() => { const c = document.querySelector('canvas'); return Math.abs(c.width / c.height - c.clientWidth / c.clientHeight) < 0.01 && c.clientHeight === 300; });
+      const restored = await s.page.evaluate(async () => {
+        const c = document.querySelector('canvas'), gl = c.getContext('webgl2'), ext = gl.getExtension('WEBGL_lose_context');
+        const wait = () => new Promise((r) => setTimeout(r, 600));
+        ext.loseContext(); await wait(); ext.restoreContext(); await wait();
+        const before = __game.state().screen;
+        return [gl.isContextLost(), before];
+      });
+      assert.deepStrictEqual(restored, [false, 'home']);
+      await s.page.waitForTimeout(500);
+      const shot = await s.page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 200 } });
+      assert(shot.length > 3000, 'после восстановления чёрный экран ' + shot.length);
+      assert.deepStrictEqual(s.errors, []);
+    } finally { await s.close(); await server.close(); }
+  }],
   ['офлайн после первой загрузки (сервер выключен)', async ({ browser }) => {
     const server = await serve();
     const s = await rawOpen(browser, server, { sw: true });

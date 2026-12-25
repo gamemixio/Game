@@ -1,4 +1,6 @@
 // Процедурный звук на WebAudio: эффекты и зацикленные музыкальные темы.
+import { device } from '../net/device.js';
+
 export const log = [];
 let ctx = null, master = null, musicBus = null, sfxBus = null, noiseBuf = null;
 let musicOn = true, soundOn = true, voices = 0;
@@ -12,31 +14,175 @@ function note(name) {
 }
 const hz = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
 
-export function unlock() {
-  try {
-    if (!ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      ctx = new AC();
-      const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -18; comp.knee.value = 24; comp.ratio.value = 6;
-      comp.attack.value = 0.004; comp.release.value = 0.2;
-      master = ctx.createGain(); master.gain.value = 0.8;
-      master.connect(comp); comp.connect(ctx.destination);
-      musicBus = ctx.createGain(); musicBus.gain.value = musicOn ? 0.42 : 0; musicBus.connect(master);
-      sfxBus = ctx.createGain(); sfxBus.gain.value = soundOn ? 0.7 : 0; sfxBus.connect(master);
-      noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-      const d = noiseBuf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      setInterval(schedule, 30);
-    }
-    if (ctx.state === 'suspended' && !document.hidden) ctx.resume();
-  } catch { ctx = null; }
+// ---------- Контекст и разблокировка ----------
+// iOS (любой браузер там - WebKit): контекст создаётся и возобновляется только внутри настоящей
+// активации. Он бывает 'interrupted' (звонок, блокировка, Siri), зависает в resume() или «идёт»
+// без звука (время стоит) - тогда следующий жест создаёт новый.
+const CHECK = 400, REBUILD = 2000, STUCK = 1500; // мс
+let held = false; // свёрнуты: звук молчит
+let born = 0, asked = 0, askedAt = 0, stuck = false, seenTime = 0, seenAt = 0, timer = 0, gen = 0;
+let el = null; // тихий <audio>: когда audioSession нет, не работает или Web Audio не оживает
+let askedBy = '', ran = false, fails = 0, needEl = false, created = 0, lastGesture = '-', lastError = '-';
+const fail = (where, e) => { lastError = `${where}: ${e?.name || 'Error'} ${e?.message || ''}`.slice(0, 120); };
+
+function create() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  const c = new AC();
+  try { build(c); } catch (e) { quiet(c.close?.(), 'close'); throw e; }
+  ctx = c;
+  created++;
+  c.onstatechange = () => {
+    if (ctx !== c) return;
+    if (c.state === 'running') { ran = true; if (held) quiet(c.suspend(), 'suspend'); }
+    else if (c.state !== 'closed' && !held && !document.hidden) quiet(c.resume(), 'resume');
+  };
+  born = performance.now();
+  ran = false;
+  timer = setInterval(() => { watch(); schedule(); }, 30);
 }
-export function suspend() { if (ctx && ctx.state === 'running') ctx.suspend(); }
-export function resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); }
-export function setMusic(on) { musicOn = on; if (ctx) musicBus.gain.value = on ? 0.42 : 0; }
-export function setSound(on) { soundOn = on; if (ctx) sfxBus.gain.value = on ? 0.7 : 0; }
+function build(c) {
+  const comp = c.createDynamicsCompressor();
+  comp.threshold.value = -18; comp.knee.value = 24; comp.ratio.value = 6;
+  comp.attack.value = 0.004; comp.release.value = 0.2;
+  master = c.createGain(); master.gain.value = 0.8;
+  master.connect(comp); comp.connect(c.destination);
+  musicBus = c.createGain(); musicBus.gain.value = musicOn ? 0.42 : 0; musicBus.connect(master);
+  sfxBus = c.createGain(); sfxBus.gain.value = soundOn ? 0.7 : 0; sfxBus.connect(master);
+  noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+function destroy() {
+  const old = ctx;
+  clearInterval(timer);
+  old.onstatechange = null;
+  ctx = null; hum = null; humming = false; voices = 0; gen++;
+  asked = 0; stuck = false; seenAt = 0; nextT = 0;
+  for (const k of Object.keys(last)) delete last[k]; // времена старых часов
+  if (old.state !== 'closed') quiet(old.close?.(), 'close');
+}
+const quiet = (p, where) => p?.catch?.((e) => fail(where, e));
+
+// идут ли часы: у «running» без звука currentTime стоит
+function watch() {
+  if (ctx.state !== 'running' || document.hidden) { seenAt = 0; return; }
+  const now = performance.now();
+  ran = true;
+  if (asked && ctx.currentTime !== askedAt) { asked = 0; fails = 0; } // ожил
+  if (!seenAt || ctx.currentTime !== seenTime) { seenAt = now; seenTime = ctx.currentTime; stuck = false; }
+  else if (now - seenAt > STUCK) stuck = true;
+}
+
+// беззвучный режим iPhone глушит WebAudio, пока тип сессии не 'playback'.
+// false - в этом браузере так не получается (нет или бросает исключение).
+function session() {
+  try {
+    const s = navigator.audioSession;
+    if (!s) return false;
+    const type = musicOn || soundOn ? 'playback' : 'ambient';
+    if (s.type !== type) s.type = type;
+    return s.type === type;
+  } catch (e) { fail('session', e); return false; }
+}
+// одна секунда или полсекунды 8 кГц: тишина (freq 0) или гудок для проверки
+function wav(freq) {
+  const n = 4000, b = new Uint8Array(44 + n).fill(128), v = new DataView(b.buffer);
+  const text = (at, s) => { for (let i = 0; i < s.length; i++) b[at + i] = s.charCodeAt(i); };
+  text(0, 'RIFF'); v.setUint32(4, 36 + n, true); text(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  text(36, 'data'); v.setUint32(40, n, true);
+  if (freq) for (let i = 0; i < n; i++) b[44 + i] = 128 + Math.round(100 * Math.sin(i * freq * Math.PI / 4000));
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+}
+function keepAlive() {
+  const managed = session();
+  // играющий <audio> переводит iOS в тот же режим, что и audioSession
+  if (device() !== 'ios' || (managed && !needEl)) return;
+  if (!(musicOn || soundOn) || held || document.hidden) { el?.pause(); return; }
+  if (!el) { el = new Audio(wav(0)); el.loop = true; el.setAttribute('playsinline', ''); }
+  if (el.paused) quiet(el.play(), 'audio');
+}
+
+// даёт ли событие право включать звук: касанием - только его окончание
+function activates(e) {
+  const mouse = e.pointerType === 'mouse';
+  const active = navigator.userActivation?.isActive;
+  // pointerup от пальца - только если браузер сам говорит, что это активация
+  const kind = e.type === 'touchend' || e.type === 'click' || e.type === 'keydown'
+    || (e.type === 'pointerup' && !mouse && active === true) || ((e.type === 'pointerdown' || e.type === 'mousedown') && mouse);
+  return kind && active !== false;
+}
+// Зовётся на каждом жесте; когда звук уже идёт, почти ничего не делает.
+// Без e - вызов из обработчика нажатия.
+export function unlock(e) {
+  try {
+    lastGesture = e ? e.type + (e.pointerType ? ':' + e.pointerType : '') : 'call';
+    if (e && !activates(e)) return;
+    if (document.hidden) return;
+    held = false;
+    const now = performance.now();
+    // новый контекст не пошёл к концу того же касания - в click заменяем сразу
+    const late = !ran && e?.type === 'click' && (askedBy === 'pointerup' || askedBy === 'touchend') && asked && ctx?.state !== 'running';
+    if (ctx && (late || ctx.state === 'closed' || (stuck && now - born > REBUILD)
+      || (asked && now - asked > CHECK && (ctx.state !== 'running' || ctx.currentTime === askedAt)))) {
+      destroy();
+      if (++fails >= 2) needEl = true;
+    }
+    keepAlive(); // до создания контекста
+    const fresh = !ctx;
+    if (fresh) create();
+    if (!ctx || (!fresh && ctx.state === 'running')) return;
+    if (!asked) { asked = now; askedAt = ctx.currentTime; askedBy = e?.type || 'call'; }
+    quiet(ctx.resume(), 'resume');
+    // тихий буфер в том же обработчике - так iOS «открывает» выход
+    const src = ctx.createBufferSource();
+    src.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+    src.connect(master); src.start(0);
+  } catch (err) { fail('unlock', err); }
+}
+export function suspend() {
+  held = true; asked = 0; seenAt = 0;
+  el?.pause();
+  const c = ctx;
+  if (!c || c.state === 'closed') return;
+  // пока шло усыпление, могли уже вернуться
+  quiet(c.suspend()?.then(() => { if (!held && ctx === c) return c.resume(); }), 'suspend');
+}
+export function resume() {
+  held = false; seenAt = 0;
+  if (document.hidden) return;
+  const c = ctx;
+  if (!c || c.state === 'closed') return;
+  keepAlive();
+  quiet(c.resume()?.then(() => { if (held && ctx === c) return c.suspend(); }), 'resume');
+}
+export function setMusic(on) { musicOn = on; if (ctx) { musicBus.gain.value = on ? 0.42 : 0; keepAlive(); } }
+export function setSound(on) { soundOn = on; if (ctx) { sfxBus.gain.value = on ? 0.7 : 0; keepAlive(); } }
+
+// ---------- Диагностика (отладочная панель): только на экран ----------
+export function status() {
+  let type = 'none';
+  try { type = navigator.audioSession?.type || 'none'; } catch { type = 'throws'; }
+  return {
+    state: ctx?.state || 'none',
+    clock: !!ctx && ctx.state === 'running' && seenAt > 0 && performance.now() - seenAt < 300,
+    rate: ctx?.sampleRate || 0, session: type, contexts: created, gesture: lastGesture, error: lastError,
+    html: !el ? 'none' : el.paused ? 'paused' : 'playing', music: musicOn, sound: soundOn,
+  };
+}
+// гудки мимо выключателей: что из двух способов слышно на этом телефоне
+export function beep(kind) {
+  try {
+    if (kind === 'html') { quiet(new Audio(wav(660)).play(), 'beep html'); return; }
+    if (!ctx) return;
+    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+    o.frequency.value = 880; g.gain.value = 0.3;
+    o.connect(g); g.connect(ctx.destination);
+    o.start(t); o.stop(t + 0.5);
+  } catch (e) { fail('beep ' + kind, e); }
+}
 
 function env(g, t, vol, attack, dur) {
   g.gain.setValueAtTime(0.0001, t);
@@ -44,7 +190,9 @@ function env(g, t, vol, attack, dur) {
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 }
 function track(src, bus) {
-  if (bus === sfxBus) { voices++; src.onended = () => { voices--; }; }
+  if (bus !== sfxBus) return;
+  const g = gen;
+  voices++; src.onended = () => { if (g === gen) voices--; };
 }
 function tone(freq, t, dur, { type = 'square', vol = 0.2, to = 0, attack = 0.005, bus = sfxBus } = {}) {
   const o = ctx.createOscillator(), g = ctx.createGain();

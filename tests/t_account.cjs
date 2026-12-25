@@ -394,6 +394,23 @@ module.exports = [
     assert.deepStrictEqual((await local(page, 'gifts.v1')).ids, []);
   }],
 
+  ['тип устройства: только ios, android или pc, уходит вместе с версией', async ({ open }) => {
+    const { device } = await import('../js/net/device.js');
+    const { VERSION } = await import('../js/version.js');
+    const d = (userAgent, platform = '', maxTouchPoints = 0) => device({ userAgent, platform, maxTouchPoints });
+    assert.deepStrictEqual([d('(iPhone; CPU iPhone OS)'), d('(Macintosh; Intel)', 'MacIntel', 5), d('(Macintosh; Intel)', 'MacIntel', 0),
+      d('(iPhone; CPU iPhone OS) CriOS/131'), d('(iPad; CPU OS) FxiOS/130'), d('(Linux; Android 14)'), d('(Windows NT 10.0)', 'Win32', 10), d('(X11; Linux x86_64)')], ['ios', 'ios', 'pc', 'ios', 'ios', 'android', 'pc', 'pc']);
+    for (const [userAgent, want] of [[undefined, 'android'], ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) CriOS/131.0 Mobile Safari', 'ios']]) {
+      const { page, fake, uid } = await open(userAgent ? { ctx: { userAgent } } : {});
+      await idle(page);
+      assert.strictEqual(fake.players.get(uid).version, `${VERSION}-${want}`);
+    }
+    const { page, fake } = await open({ account: false });
+    await typeNick(page, 'Ник'); await until(page, 'home'); await idle(page);
+    const sent = fake.calls.filter((c) => c.body.p_version).map((c) => c.body.p_version);
+    assert(sent.length && sent.every((v) => v === `${VERSION}-android`), sent.join());
+  }],
+
   ['страницы политики и удаления: 10 языков, только почта для игроков', async ({ open, server }) => {
     const { page } = await open();
     for (const file of ['privacy', 'delete']) {

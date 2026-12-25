@@ -22,6 +22,7 @@ html, body {
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   font-family: var(--font); font-weight: 900; color: #fff;
   background: linear-gradient(#4fb4ff, #cdeeff);
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%; /* iPhone в альбоме сам увеличивает буквы */
 }
 img { -webkit-user-drag: none; pointer-events: none; display: block; }
 #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
@@ -172,6 +173,13 @@ img { -webkit-user-drag: none; pointer-events: none; display: block; }
 .screen-head h2 { flex: 1; text-align: center; font-size: calc(var(--u) * 32); -webkit-text-stroke: calc(var(--u) * 7) var(--ink); paint-order: stroke fill; }
 .head-gap { width: max(48px, calc(var(--u) * 54)); }
 
+/* монеты с большим числом помещаются рядом с длинным «Мастерская» */
+#screen-shop .screen-head { gap: 6px; }
+#screen-shop .screen-head h2 { font-size: min(calc(var(--u) * 32), 7.2vw); }
+
+/* списки не тянут за собой всю страницу («резинка» на iPhone) */
+.screen, #levels-grid, #lang-list, #shop-list, #gift-text { overscroll-behavior: contain; }
+
 /* уровни */
 #levels-grid { width: calc(100% + 28px); max-width: calc(var(--u) * 380 + 56px); margin: 0 -14px; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: max-content; gap: calc(var(--u) * 16); overflow-y: auto; touch-action: pan-y; padding: 32px 32px 34px; min-height: 0; } /* отступы — под свечение и пульсацию текущей карточки */
 .level-card { --a: #5fd13b; --b: #2b9a35; pointer-events: auto; position: relative; height: calc(var(--u) * 168); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 6); font-family: var(--font); font-weight: 900; color: #fff; background: linear-gradient(var(--a), var(--b)); border: 3px solid var(--ink); border-radius: calc(var(--u) * 24); box-shadow: inset 0 4px 0 rgba(255,255,255,.45), 0 6px 0 var(--ink); cursor: pointer; }
@@ -276,7 +284,7 @@ img { -webkit-user-drag: none; pointer-events: none; display: block; }
 #nick-count.over { color: #ff8a9a; opacity: 1; }
 #nick-error { min-height: 2.5em; text-align: center; font: 800 max(13px, calc(var(--u) * 16))/1.25 var(--font); color: #ffd23f; }
 .note { max-width: calc(var(--u) * 340); text-align: center; font: 800 max(12px, calc(var(--u) * 14))/1.3 var(--font); opacity: .85; flex: none; }
-.privacy-link { pointer-events: auto; flex: none; padding: 8px; text-align: center; font: 800 max(13px, calc(var(--u) * 15)) var(--font); color: #8fe8ff; }
+.privacy-link { pointer-events: auto; flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 8px; text-align: center; font: 800 max(13px, calc(var(--u) * 15)) var(--font); color: #8fe8ff; }
 .card .privacy-link { color: #2b5fc0; }
 #nick-form .note { margin-top: calc(var(--u) * 6); }
 /* в мастерской сообщение о покупке - под списком, а не поверх цен */
@@ -310,4 +318,18 @@ html:not([lang=ru]) #tutorial { bottom: calc(var(--sab) + var(--u) * 132); } /* 
   :root { --u: min(.16vh + .02vw, .9px); }
   .screen.dim, #screen-home { overflow-y: auto; touch-action: pan-y; justify-content: safe center; }
   #screen-home { justify-content: flex-start; }
+  /* лучи не добавляют пустую прокрутку экрану победы */
+  .screen.win .rays { position: fixed; }
+  /* низкий экран: все кнопки главного видны без прокрутки */
+  #screen-home .logo-wrap { width: calc(var(--u) * 210); margin-top: 0; }
+  #screen-home .level-pill { margin-bottom: 4px; }
+  #screen-home .btn.huge { height: 54px; flex: none; }
+  #screen-home .home-record { margin: 0; }
+  #screen-home .home-mod { margin-bottom: 4px; }
+  #screen-home .home-bottom { margin-top: 10px; }
+  #screen-home .home-bottom .btn.wide { height: 48px; flex-direction: row; gap: 6px; }
+  #screen-home:has(.home-record:not(.hidden)), #screen-home { padding-bottom: calc(var(--sab) + 8px); }
 }
+
+/* отладочная панель (пятикратный тап) помещается и на низком экране */
+#debug { max-height: calc(100% - var(--sat) - var(--sab) - 8px); overflow-y: auto; touch-action: pan-y; }

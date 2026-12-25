@@ -11,6 +11,12 @@ const ACTIONS = { coins: 'монеты', ban: 'бан', unban: 'разбан', d
 const SUSPICIOUS = { TOO_FAST: 'слишком быстрые победы', TOO_MANY_COINS: 'слишком много монет за забег', SHORT_RUNS: 'больше 20 забегов короче 10 с за час' };
 const UPGRADES = { damage: 'урон', health: 'здоровье', rate: 'темп', magnet: 'магнит' };
 const PAGE = 50;
+const DEVICES = { ios: 'iOS', android: 'Android', pc: 'ПК' };
+// '11-ios' -> версия и тип устройства; у старых записей суффикса нет
+function buildInfo(value) {
+  const [, version, dev] = /^(.*?)(?:-(ios|android|pc))?$/.exec(value || '');
+  return { version: version || '—', device: DEVICES[dev] || 'неизвестно' };
+}
 
 let busy = false;
 let turn = 0; // номер показа страницы: опоздавшие ответы не рисуются
@@ -370,12 +376,13 @@ async function pagePlayer(show, id) {
     done: () => 'Инвентарь обновлён.',
   });
 
+  const app = buildInfo(p.app_version);
   const facts = [
     ['Короткий ID', '#' + p.code], ['Полный ID', p.id], ['Язык', LANGS[p.lang] || p.lang], ['Монеты', num(p.coins)],
     ['Открыт уровень', p.unlocked], ['Звёзды (1–6)', p.stars.join(' · ')],
     ['Прокачка', Object.entries(UPGRADES).map(([k, name]) => `${name} ${p.upgrades[k] ?? 0}`).join(', ')],
     ['Номер генератора', p.run_seed], ['Регистрация', date(p.created_at)], ['Последний вход', date(p.last_seen)],
-    ['Версия игры', p.app_version || '—'], ['Бан', p.banned ? 'да' : 'нет'], ['Подозрительно', SUSPICIOUS[p.suspicious] || p.suspicious || 'нет'],
+    ['Версия игры', app.version], ['Устройство', app.device], ['Бан', p.banned ? 'да' : 'нет'], ['Подозрительно', SUSPICIOUS[p.suspicious] || p.suspicious || 'нет'],
   ];
   const owned = p.inventory;
   const available = items.filter((i) => !owned.includes(i.id));

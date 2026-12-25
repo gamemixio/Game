@@ -285,6 +285,16 @@ module.exports = [
     assert(await page.isVisible('#top'));
   })],
 
+  ['устройство в карточке: iOS, Android, ПК; у старых записей неизвестно', (env) => withAdmin(env, async ({ page, world, go }) => {
+    const id = await world.player('Петя');
+    for (const [stored, version, dev] of [['11-ios', '11', 'iOS'], ['11-android', '11', 'Android'], ['11-pc', '11', 'ПК'], ['9', '9', 'неизвестно'], ['', '—', 'неизвестно']]) {
+      await world.sql(`update game.players set app_version = ${pg.q(stored)} where id = ${pg.q(id)};`);
+      await go('home'); await page.waitForSelector('.tiles'); await go('player/' + id); await page.waitForSelector('#amount');
+      const facts = Object.fromEntries(await page.$$eval('main dl dt', (all) => all.map((dt) => [dt.textContent, dt.nextElementSibling.textContent])));
+      assert.deepStrictEqual([facts['Версия игры'], facts['Устройство']], [version, dev], stored);
+    }
+  })],
+
   ['нечисловые монеты в подарке и кривая ссылка на игрока', (env) => withAdmin(env, async ({ page, fake, world, go }) => {
     const id = await world.player('Петя');
     await go('player/' + id); await page.waitForSelector('.gift-send');

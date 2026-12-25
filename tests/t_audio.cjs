@@ -55,7 +55,210 @@ async function renderOffline(all) {
   }
 }
 
+// Поведение звука iOS в Chromium: свои state и currentTime, resume только из «настоящего» жеста.
+const IOS = () => {
+  const Real = window.AudioContext;
+  const x = window.__ios = { list: [], mode: 'ios', audios: [], notes: 0 };
+  window.AudioContext = class extends Real {
+    constructor() { super(); this.s = 'suspended'; this.t = null; this.closes = 0; this.audiosBefore = x.audios.length; x.list.push(this); }
+    get state() { return this.s; }
+    get currentTime() { return this.t ?? performance.now() / 1000; }
+    set(s) { if (this.s === s) return; this.s = s; this.onstatechange?.(); }
+    resume() {
+      if (x.mode === 'first' && this === x.list[0]) return new Promise(() => {});
+      if (x.mode === 'reject') return Promise.reject(new Error('NotAllowedError'));
+      const active = ['touchend', 'pointerup', 'click', 'keydown'].includes(window.event?.type);
+      if (x.mode === 'hang' || (x.mode === 'ios' && !active)) return new Promise(() => {});
+      return Promise.resolve().then(() => this.set('running'));
+    }
+    suspend() { return Promise.resolve().then(() => this.set('suspended')); }
+    close() { this.closes++; this.s = 'closed'; return super.close(); }
+    createOscillator() { if (this === x.list.at(-1)) x.notes++; return super.createOscillator(); }
+  };
+  const A = window.Audio;
+  window.Audio = function (src) { const a = new A(src); x.audios.push(a); return a; };
+};
+// WebKit строже: активация - только конец касания, click, клавиша, мышь; иначе контекст пропал навсегда
+const WEBKIT = (api) => {
+  const Real = window.AudioContext;
+  const x = window.__ios = { list: [], audios: [], notes: 0 };
+  const active = () => ['touchend', 'click', 'keydown', 'mousedown'].includes(window.event?.type);
+  Object.defineProperty(navigator, 'userActivation', { configurable: true, value: api ? { get isActive() { return active(); } } : undefined });
+  window.AudioContext = class extends Real {
+    constructor() { super(); this.s = 'suspended'; this.doomed = !active(); x.list.push(this); }
+    get state() { return this.s; }
+    get currentTime() { return this.s === 'running' ? performance.now() / 1000 : 0; }
+    resume() {
+      if (!active() && this.s !== 'running') this.doomed = true;
+      if (this.doomed) return new Promise(() => {});
+      return Promise.resolve().then(() => { this.s = 'running'; this.onstatechange?.(); });
+    }
+    suspend() { return Promise.resolve().then(() => { this.s = 'suspended'; }); }
+    close() { this.s = 'closed'; return super.close(); }
+    createOscillator() { x.notes++; return super.createOscillator(); }
+  };
+};
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+const SESSION = () => Object.defineProperty(navigator, 'audioSession', { configurable: true, value: { type: 'auto' } });
+// WKWebView: свойство есть, но бросает исключение
+const BROKEN_SESSION = () => Object.defineProperty(navigator, 'audioSession', { configurable: true, value: { get type() { return 'auto'; }, set type(v) { throw new Error('NotSupportedError'); } } });
+const CRIOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1';
+const ios = (page) => page.evaluate(() => ({ n: __ios.list.length, state: __ios.list.at(-1)?.state, closed: __ios.list.map((c) => c.closes), notes: __ios.notes }));
+// касание пустого места: только touch-события
+const toucher = async (page) => {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchStart' ? [{ x: 195, y: 300 }] : [] });
+  return { start: () => send('touchStart'), end: () => send('touchEnd'), tap: async () => { await send('touchStart'); await send('touchEnd'); await page.waitForTimeout(150); } };
+};
+const hide = (page, hidden) => page.evaluate((h) => {
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+  document.dispatchEvent(new Event('visibilitychange'));
+}, hidden);
+
 module.exports = [
+  ['iOS: начало касания не включает звук, конец включает; прерывание, пересоздание, pageshow', async ({ open }) => {
+    const { page, errors } = await open({ init: IOS, ctx: { userAgent: IPHONE } });
+    const t = await toucher(page);
+    await t.start(); await page.waitForTimeout(700);
+    assert.strictEqual((await ios(page)).n, 0, 'в начале касания контекст не создаётся');
+    await t.end(); await page.waitForTimeout(200);
+    assert.deepStrictEqual([(await ios(page)).n, (await ios(page)).state], [1, 'running']);
+    // звонок: interrupted, жест оживляет тот же контекст
+    const set = (s) => page.evaluate((s) => __ios.list.at(-1).set(s), s);
+    await set('interrupted'); await t.tap();
+    assert.deepStrictEqual([(await ios(page)).n, (await ios(page)).state], [1, 'running']);
+    // resume отклонён, потом завис: без ошибок; следующий жест пробует снова и пересоздаёт
+    for (const mode of ['reject', 'hang']) {
+      await page.waitForTimeout(300);
+      const before = (await ios(page)).n;
+      await page.evaluate((m) => { __ios.mode = m; }, mode);
+      await set('interrupted'); await t.tap();
+      assert.strictEqual((await ios(page)).state, 'interrupted');
+      await page.evaluate(() => { __ios.mode = 'ios'; });
+      await page.waitForTimeout(600); await t.tap();
+      const r = await ios(page);
+      assert.deepStrictEqual([r.n, r.state], [before + 1, 'running'], mode);
+      assert.deepStrictEqual(r.closed, r.closed.map((_, i) => (i < r.n - 1 ? 1 : 0)), 'старые закрыты');
+    }
+    // «идёт», а время стоит
+    await page.waitForTimeout(600);
+    await page.evaluate(() => { const c = __ios.list.at(-1); c.t = c.currentTime; });
+    const stuck = (await ios(page)).n;
+    await t.tap(); assert.strictEqual((await ios(page)).n, stuck, 'сразу не пересоздаём');
+    await page.waitForTimeout(2300); await t.tap();
+    let r = await ios(page);
+    assert.deepStrictEqual([r.n, r.state], [stuck + 1, 'running']);
+    await page.waitForTimeout(800);
+    assert((await ios(page)).notes > r.notes, 'музыка продолжается');
+    await page.waitForTimeout(2500); await t.tap();
+    assert.strictEqual((await ios(page)).n, stuck + 1, 'исправный не трогаем');
+    // возврат без жеста, где это разрешено
+    await page.evaluate(() => { __ios.mode = 'ok'; });
+    for (const type of ['pageshow', 'focus']) {
+      await page.evaluate(() => { const c = __ios.list.at(-1); c.s = 'interrupted'; });
+      await page.evaluate((type) => dispatchEvent(type === 'pageshow' ? new PageTransitionEvent(type, { persisted: true }) : new Event(type)), type);
+      await page.waitForTimeout(100);
+      assert.strictEqual((await ios(page)).state, 'running', type);
+    }
+    // сворачивание: тишина; быстрый возврат не перегоняется усыплением
+    await hide(page, true); await page.waitForTimeout(200);
+    assert.strictEqual((await ios(page)).state, 'suspended');
+    await page.evaluate(() => dispatchEvent(new Event('focus')));
+    assert.strictEqual((await ios(page)).state, 'suspended');
+    await hide(page, false); await page.waitForTimeout(100);
+    await page.evaluate(() => import('./js/game/audio.js').then((A) => { A.suspend(); A.resume(); }));
+    await page.waitForTimeout(100);
+    assert.strictEqual((await ios(page)).state, 'running');
+    assert.deepStrictEqual(errors, []);
+  }],
+  ['WebKit: контекст, начатый вне активации, молчит навсегда - игра звучит с первого касания', async ({ open }) => {
+    // pointerup здесь не активация; с userActivation и без него
+    for (const api of [true, false]) {
+      const { page, errors } = await open({ init: `(${WEBKIT})(${api});`, ctx: { userAgent: CRIOS } });
+      const t = await toucher(page);
+      // проверка самой подделки: созданный вне жеста не оживает и в жесте
+      assert.strictEqual(await page.evaluate(() => { const c = new AudioContext(); __ios.list.pop(); return c.doomed; }), true);
+      await t.tap(); await page.waitForTimeout(500);
+      const r = await ios(page);
+      assert.deepStrictEqual([r.n, r.state], [1, 'running'], 'userActivation ' + api);
+      assert(r.notes > 0, 'музыка идёт');
+      assert.deepStrictEqual(errors, []);
+    }
+  }],
+  ['контекст не пошёл к click того же касания - заменяется сразу', async ({ open }) => {
+    const { page } = await open({ init: IOS, ctx: { userAgent: CRIOS } });
+    await page.evaluate(() => { __ios.mode = 'first'; });
+    const t = await toucher(page);
+    await t.tap(); // одно касание: touchend создал, click заменил
+    const r = await ios(page);
+    assert.deepStrictEqual([r.n, r.state, r.closed], [2, 'running', [1, 0]]);
+  }],
+  ['iOS без audioSession: тихий <audio> по жесту, пауза при сворачивании и выключенном звуке', async ({ open }) => {
+    const { page, errors } = await open({ init: IOS, ctx: { userAgent: IPHONE } });
+    assert.strictEqual(await page.evaluate(() => __ios.audios.length), 0, 'до жеста ничего');
+    const t = await toucher(page);
+    await t.tap(); await page.waitForTimeout(400);
+    const el = () => page.evaluate(() => __ios.audios.map((a) => [a.paused, a.loop, a.duration, a.src.startsWith('blob:')]));
+    assert.deepStrictEqual(await el(), [[false, true, 0.5, true]]);
+    const paused = async (want, why) => { await page.waitForTimeout(200); assert.strictEqual((await el())[0][0], want, why); };
+    await page.click('#btn-music'); await paused(false, 'звуки ещё включены');
+    await page.click('#btn-sound'); await paused(true, 'всё выключено');
+    await t.tap(); await paused(true, 'жест не включает');
+    await page.click('#btn-music'); await paused(false, 'музыка включена');
+    await hide(page, true); await paused(true, 'свёрнуто');
+    await hide(page, false); await paused(false, 'вернулись');
+    assert.strictEqual((await el()).length, 1);
+    assert.deepStrictEqual(errors, []);
+  }],
+  ['audioSession: playback при включённом звуке, ambient при выключенном; лишних <audio> нет', async ({ open }) => {
+    const { page } = await open({ init: `(${IOS})(); (${SESSION})();`.replace(/^/, ''), ctx: { userAgent: IPHONE } });
+    const type = () => page.evaluate(() => navigator.audioSession.type);
+    await page.click('#btn-music'); assert.strictEqual(await type(), 'playback');
+    await page.click('#btn-sound'); assert.strictEqual(await type(), 'ambient');
+    await page.click('#btn-music'); assert.strictEqual(await type(), 'playback');
+    assert.strictEqual(await page.evaluate(() => __ios.audios.length), 0);
+  }],
+  ['iOS Chrome: не оживает после двух пересозданий - тихий <audio> до нового контекста', async ({ open }) => {
+    const { page, errors } = await open({ init: `(${IOS})(); (${SESSION})();`, ctx: { userAgent: CRIOS } });
+    const t = await toucher(page);
+    await page.evaluate(() => { __ios.mode = 'hang'; });
+    for (let i = 0; i < 3; i++) { await t.tap(); await page.waitForTimeout(500); }
+    const before = await page.evaluate(() => __ios.list.map((c) => c.audiosBefore));
+    assert.deepStrictEqual(before.slice(0, 2), [0, 0]);
+    assert(before.length > 2 && before.slice(2).every((n) => n === 1), before.join());
+    assert.strictEqual(await page.evaluate(() => __ios.audios[0].paused), false);
+    await page.evaluate(() => { __ios.mode = 'ios'; });
+    await t.tap(); await page.waitForTimeout(300);
+    assert.strictEqual((await ios(page)).state, 'running');
+    assert.deepStrictEqual(errors, []);
+  }],
+  ['iOS Chrome: audioSession бросает исключение - запасной <audio>; диагностика в отладочной панели', async ({ open }) => {
+    const { page, errors, fake } = await open({ init: `(${IOS})(); (${BROKEN_SESSION})();`, ctx: { userAgent: CRIOS } });
+    const t = await toucher(page);
+    await t.tap(); await page.waitForTimeout(400);
+    assert.deepStrictEqual([(await ios(page)).state, await page.evaluate(() => __ios.audios.map((a) => a.paused))], ['running', [false]]);
+    await page.setViewportSize({ width: 320, height: 568 });
+    for (let i = 0; i < 5; i++) await page.locator('#home-level').dispatchEvent('pointerdown');
+    await page.mouse.click(1, 1); // обычный жест
+    await page.waitForTimeout(700);
+    const text = await page.textContent('#debug-audio');
+    for (const part of ['Chrome ios', 'ctx running', 'clock runs', ' Hz', 'created 1', 'html playing', 'music on', 'sound on', 'error session: Error NotSupportedError']) assert(text.includes(part), part + ' <- ' + text);
+    const calls = fake.calls.length;
+    await page.click('#debug-web'); await page.click('#debug-html'); await page.waitForTimeout(700);
+    assert.strictEqual(await page.evaluate(() => __ios.audios.length), 2);
+    assert.strictEqual(fake.calls.length, calls, 'диагностика никуда не уходит');
+    const fits = await page.$$eval('#debug button', (all) => all.every((b) => { const r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; }));
+    assert(fits, 'панель не помещается на 320x568');
+    assert.deepStrictEqual(errors, []);
+  }],
+  ['Android и ПК: новых <audio> нет', async ({ open }) => {
+    for (const userAgent of [undefined, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130']) {
+      const { page, errors } = await open({ init: IOS, ctx: userAgent ? { userAgent } : {} });
+      await page.click('#btn-levels'); await page.click('#btn-levels-back'); await page.keyboard.press('KeyA');
+      assert.deepStrictEqual(await page.evaluate(() => [__ios.audios.length, document.querySelectorAll('audio').length, __ios.list.at(-1).state]), [0, 0, 'running']);
+      assert.deepStrictEqual(errors, []);
+    }
+  }],
   ['в логе есть звук на каждое событие игры', async ({ open }) => {
     const { page } = await open();
     const r = await page.evaluate(() => {

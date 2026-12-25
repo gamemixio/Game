@@ -1,11 +1,19 @@
 // Отладочная панель: пять быстрых нажатий на «Уровень N» на главном экране.
 // Только цифры и значки; забег отсюда не меняет прогресс, монеты и рекорд.
 import { MAX_LEVEL } from './endless.js';
+import * as audio from './audio.js';
+import { browserName, device } from '../net/device.js';
+
+const line = () => {
+  const s = audio.status(), on = (v) => (v ? 'on' : 'off');
+  return `${browserName()} ${device()} | ctx ${s.state} | clock ${s.clock ? 'runs' : 'stands'} | ${s.rate} Hz | session ${s.session} | `
+    + `created ${s.contexts} | gesture ${s.gesture} | html ${s.html} | music ${on(s.music)} | sound ${on(s.sound)} | error ${s.error}`;
+};
 
 export function initDebug(target, { current, toggleFps, play, label }) {
   if (!target) return { close() {} };
-  let box = null, num = null, go = null, level = 1, taps = 0, last = 0;
-  const close = () => { if (box) box.style.display = 'none'; };
+  let box = null, num = null, go = null, diag = null, timer = 0, level = 1, taps = 0, last = 0;
+  const close = () => { clearInterval(timer); if (box) box.style.display = 'none'; };
   const set = (n) => { level = Math.max(1, Math.min(MAX_LEVEL, n)); num.textContent = level; };
 
   function button(text, onClick, parent, wide) {
@@ -35,6 +43,10 @@ export function initDebug(target, { current, toggleFps, play, label }) {
     button('+10', () => set(level + 10), pick);
     go = button('', () => { close(); play(level); }, row(), true);
     go.id = 'debug-play';
+    diag = box.appendChild(Object.assign(document.createElement('div'), { id: 'debug-audio', style: 'font:800 11px/1.35 var(--font);color:#fff;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text' }));
+    const beeps = row();
+    button('Web', () => audio.beep('web'), beeps).id = 'debug-web';
+    button('HTML', () => audio.beep('html'), beeps).id = 'debug-html';
     document.getElementById('screen-home').appendChild(box);
   }
   function open() {
@@ -42,6 +54,10 @@ export function initDebug(target, { current, toggleFps, play, label }) {
     box.style.display = 'flex';
     go.textContent = '▶ ' + label();
     set(current());
+    clearInterval(timer);
+    const show = () => { diag.textContent = line(); };
+    show();
+    timer = setInterval(show, 500);
   }
   target.style.pointerEvents = 'auto';
   target.style.touchAction = 'manipulation';
